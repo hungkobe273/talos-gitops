@@ -1,7 +1,7 @@
 ---
 name: talos-log-report
 description: Summarise the central logs (VictoriaLogs) of the talos-kvm cluster for the last 24 hours with one read-only script - error and warning counts by namespace compared with the day before, the most frequent error patterns, error patterns that are new, pods that suddenly log much more. Use when the user asks for a log report, "any errors today", "what happened in the logs", or after an incident.
-version: 1.0.1
+version: 1.0.2
 platforms: [linux]
 metadata:
   hermes:
@@ -25,7 +25,8 @@ Answer in the language the user wrote in. Run the script immediately, do not rea
 - Use the date from the `LOG REPORT` line; never guess the date. Times inside log lines are UTC (Vietnam time = UTC+7).
 - Numbers in brackets are the comparison window: the previous 24 h, or Friday when today is Monday (the cluster is off at the weekend). A low count in brackets after a day the cluster was off is not a trend.
 - Error lines are matched by words (error, failed, fatal, panic, exception) and klog prefixes (E1130 ...). A line can say "error" and still be harmless (for example "0 errors"). Do not call a component broken from a count alone.
-- csi-* and longhorn-manager errors in the first minutes after the cluster starts (CSI socket not ready, failed to watch) are normal cold-start noise. Say so when the times are within ~15 minutes of the morning start (around 01:15-01:45 UTC).
+- `COLD START` line: errors from 15 min before to 15 min after each node became Ready (CSI socket not ready, failed to watch, lease lost) are start-up noise. The script already removed them from every count and pattern below; mention the line once, do not treat it as a problem.
+- Known chronic noise (30/11): `csi-snapshotter` "Failed to watch ... VolumeSnapshotClass/VolumeSnapshotContent: the server could not find the requested resource" about 2 lines per minute all day. The VolumeSnapshot CRDs are not installed (Longhorn CSI snapshots are not used; backups go through Velero and Longhorn's own backups). Say it is known, not new.
 - `<ip>`, `<url>`, `<email>`, `<token>`, `<redacted>` are masks put in by the script. Never try to recover the original values.
 - `BY NODE ... -` are lines without a node name (cluster-level sources). Not an error.
 

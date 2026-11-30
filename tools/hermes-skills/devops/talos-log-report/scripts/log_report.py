@@ -85,6 +85,38 @@ def counts(flt, by):
     return {r.get(by, "") or "-": int(r["n"]) for r in rows}
 
 
+COLD_BEFORE, COLD_AFTER = 15, 15  # minutes around a node's last Ready transition
+
+
+def cold_windows():
+    """Cold start: [Ready - 15 min, Ready + 15 min] for every node that became Ready inside the window.
+    Errors then (CSI socket not ready, failed to watch, lease lost) are start-up noise, counted apart."""
+    r = subprocess.run(["kubectl", "get", "nodes", "-o", "json", "--request-timeout=20s"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        return []
+    now = datetime.datetime.now(datetime.timezone.utc)
+    spans = []
+    for n in json.loads(r.stdout).get("items", []):
+        for c in n.get("status", {}).get("conditions", []):
+            if c.get("type") == "Ready" and c.get("status") == "True" and c.get("lastTransitionTime"):
+                t = datetime.datetime.fromisoformat(c["lastTransitionTime"].replace("Z", "+00:00"))
+                if now - t < datetime.timedelta(hours=HOURS):
+                    spans.append([t - datetime.timedelta(minutes=COLD_BEFORE),
+                                  t + datetime.timedelta(minutes=COLD_AFTER)])
+    merged = []
+    for a, b in sorted(spans):
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return merged
+
+
+def tfmt(t):
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def main():
     out, look = [], []
     try:
@@ -95,16 +127,25 @@ def main():
     total_now = int(total[0]["n"]) if total else 0
     total_prev = int((query(f"{PREV} | stats count() n") or [{"n": 0}])[0]["n"])
 
-    err_now, err_prev = counts(f"{NOW} {ERR}", NS), counts(f"{PREV} {ERR}", NS)
-    warn_now, warn_prev = counts(f"{NOW} {WARN}", NS), counts(f"{PREV} {WARN}", NS)
+    cold = cold_windows()
+    in_cold = " OR ".join(f"_time:[{tfmt(a)}, {tfmt(b)})" for a, b in cold)
+    not_cold = f" NOT ({in_cold})" if cold else ""
+    cold_err = counts(f"{NOW} {ERR} ({in_cold})", NS) if cold else {}
+    err_now, err_prev = counts(f"{NOW} {ERR}{not_cold}", NS), counts(f"{PREV} {ERR}", NS)
+    warn_now, warn_prev = counts(f"{NOW} {WARN}{not_cold}", NS), counts(f"{PREV} {WARN}", NS)
     nodes = counts(NOW, "k8s.node.name")
 
     vn = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=7)
     then = vn - datetime.timedelta(hours=OFFSET)
     out.append(f"LOG REPORT {vn:%Y-%m-%d %H:%M} Vietnam time, last {HOURS}h; in brackets the {HOURS}h "
                f"ending {then:%a %Y-%m-%d %H:%M}")
-    out.append(f"LINES {total_now} ({total_prev}); errors {sum(err_now.values())} ({sum(err_prev.values())}); "
+    out.append(f"LINES {total_now} ({total_prev}); errors {sum(err_now.values())} ({sum(err_prev.values())}) outside cold start; "
                f"warnings {sum(warn_now.values())} ({sum(warn_prev.values())})")
+    if cold:
+        vnt = lambda t: (t + datetime.timedelta(hours=7)).strftime("%H:%M")
+        top = ", ".join(f"{k} {v}" for k, v in sorted(cold_err.items(), key=lambda x: -x[1])[:3])
+        out.append(f"COLD START (Vietnam time {'; '.join(f'{vnt(a)}-{vnt(b)}' for a, b in cold)}): "
+                   f"{sum(cold_err.values())} errors set apart, not in the counts below ({top or 'none'})")
     out.append("BY NODE " + ", ".join(f"{k} {v}" for k, v in sorted(nodes.items(), key=lambda x: -x[1])))
     if total_prev and total_now < total_prev * 0.3:
         look.append("far fewer log lines than the day before (node or collector down for part of the day?)")
@@ -119,7 +160,7 @@ def main():
         out.append(f"  {ns}: {n} ({p}), warn {warn_now.get(ns, 0)} ({warn_prev.get(ns, 0)}){mark}")
 
     # Top error patterns now vs patterns seen in the previous window.
-    lines_now = query(f"{NOW} {ERR} | fields _msg, {NS}, k8s.container.name", limit=3000)
+    lines_now = query(f"{NOW} {ERR}{not_cold} | fields _msg, {NS}, k8s.container.name", limit=3000)
     lines_prev = query(f"{PREV} {ERR} | fields _msg", limit=3000)
     seen_prev = {pattern(l.get("_msg", "")) for l in lines_prev}
     pc, sample, where = collections.Counter(), {}, {}
