@@ -7,11 +7,10 @@ server:
     enabled: true
     storageClassName: local-path-retain
     size: 5Gi
-  # On w3 (GCP worker over KubeSpan, plan docs/ke-hoach-w3-gcp.md, 30/10): frees w2. local-path PV
-  # sticks to w3; logs before the move stay on the old PV on w2 (Retain).
+  # On w2 from 30/11 (docs/ke-hoach-victorialogs-onprem.md). 30/10-30/11 it was on w3, and every time w3
+  # was off or NotReady the logs of the whole cluster were lost (24, 25, 28/11). local-path PV sticks to w2;
+  # logs before the move stay on the old PV on w3 (Retain), delete it after 7 days.
   priorityClassName: talos-pinned
-  tolerations:
-    - {key: cloud, operator: Equal, value: gcp, effect: NoSchedule}
   affinity:
     nodeAffinity:
       requiredDuringSchedulingIgnoredDuringExecution:
@@ -19,7 +18,7 @@ server:
           - matchExpressions:
               - key: kubernetes.io/hostname
                 operator: In
-                values: ["w3"]
+                values: ["talos-iv6-z5m"]
   resources:
     requests: {cpu: 20m, memory: 96Mi}    # 30/10: p95 43Mi, max 50Mi (grows with data)
     limits: {memory: 512Mi}
