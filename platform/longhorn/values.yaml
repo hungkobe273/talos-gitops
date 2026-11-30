@@ -73,3 +73,9 @@ longhornUI:
 metrics:
   serviceMonitor:
     enabled: true
+    # 30/11: drop the controller workqueue/rest_client internals (~3.4k series of ~4.4k), unused by any
+    # rule or Grafana dashboard (docs/ke-hoach-prometheus-onprem.md). Volume/node/disk metrics stay.
+    metricRelabelings:
+      - action: drop
+        sourceLabels: [__name__]
+        regex: longhorn_(workqueue|rest_client)_.+
