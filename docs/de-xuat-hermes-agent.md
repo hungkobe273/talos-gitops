@@ -50,6 +50,7 @@ Năm skill trong `tools/hermes-skills/devops/` (phiên bản 23/11). Mỗi skill
 | `k8s-manifest-check <file\|->` v1.0.3 | Schema OpenAPI v3 của chính cụm, Pod Security theo nhãn namespace (không nhãn = baseline), `ImageValidatingPolicy` từ repo, `require-memory-request` là ERROR, best practice, gợi ý image không chạy root | Giải thích lỗi, sửa YAML rồi kiểm lại |
 | `talos-backup-check` v1.0.0 | Đọc `/var/lib/talos-backup/status.json`: tuổi lần thành công, đủ 6 phần, khoá Sealed Secrets, kích thước lệch, chỗ trống | Nêu OK/CHECK, nói rõ không chứng minh khôi phục được |
 | `talos-upgrade-check pre\|post <node>` v1.0.8 | GO/NO-GO trước khi nâng một node, OK/CHECK sau khi nâng: phiên bản (`--expect`, `--expect-k8s`), Longhorn replica, PDB chặn drain (đủ label selector), pod kẹt, Argo CD, workload ngừng khi reboot, pod rời w3; w3 tắt theo lịch chỉ là NOTE khi nâng node khác | Tóm tắt, in dòng `TALOS SIDE`/`K8S SIDE` cho người chạy (hermes không có talosconfig) |
+| `talos-log-report [giờ]` v1.0.0 | VictoriaLogs qua API proxy: số dòng, lỗi/cảnh báo theo namespace so với hôm trước (thứ 2 so với thứ 6), 10 mẫu lỗi nhiều nhất (đánh dấu NEW), pod log tăng 5 lần; che IP, email, URL, token; tối đa 40 dòng | Tóm tắt, giải thích mẫu lỗi, tối đa 3 bước đọc; timer 16:30 gửi bản thô vào group |
 
 Việc lặp lại rút từ nhật ký: kiểm trước/sau nâng cấp (đã có, `talos-upgrade-check`), kiểm backup hằng ngày (đã có, `talos-backup-check`), đưa pod về w3 (không làm skill: app `descheduler-w3` tự làm mỗi giờ :45). Còn lại: đọc Trivy/CVE/bản mới và tóm tắt có cần nâng không.
 
@@ -212,7 +213,9 @@ Anh muốn thử Hermes qua Telegram (trước đây chỉ CLI, đáp án 3A). C
 - Giới hạn: OpenRouter free 50 request/ngày cho cả tài khoản (CLI và Telegram chung), khoảng 15–20 câu.
 - Tắt: `sudo systemctl disable --now hermes-gateway`; lộ token: `/revoke` trong @BotFather.
 
-## Báo cáo log hằng ngày (đề xuất 27/11, chưa làm)
+## Báo cáo log hằng ngày (đề xuất 27/11, làm 30/11)
+
+Đã làm 30/11: skill `talos-log-report` v1.0.0 (`tools/hermes-skills/devops/talos-log-report`), RBAC `services/proxy` chỉ cho service VictoriaLogs, gửi 16:30 T2–T6 bằng timer systemd `talos-log-report.timer` (chạy script, gửi thẳng qua bot, **không qua AI**, 0 request OpenRouter) vì cron của Hermes đang tắt và `hermes -z` từ chối lệnh terminal. Thứ 2 so với thứ 6 (cuối tuần cụm tắt). Lệch `_time` không còn (kiểm 30/11: dòng mới nhất trễ dưới 1 phút). Hỏi bot trong group vẫn dùng skill này (có AI). Bản đề xuất gốc:
 
 Anh muốn agent đọc log tập trung (VictoriaLogs) và báo thông tin hữu ích lên group mỗi ngày.
 

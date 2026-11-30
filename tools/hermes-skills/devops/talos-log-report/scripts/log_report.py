@@ -1,0 +1,157 @@
+"""Daily log report of the talos-kvm cluster from VictoriaLogs, at most ~40 lines. Read-only.
+
+Queries VictoriaLogs through the Kubernetes API service proxy (kubectl get --raw), which needs only
+`services/proxy` get on observability/vl-victoria-logs-single-server (platform/hermes/rbac.yaml).
+Everything printed is redacted (IP, email, URL, token-like strings) and cut to 160 characters,
+because the output may be sent to a cloud LLM or a Telegram group.
+Exit: 0 nothing unusual, 1 something to look at, 2 VictoriaLogs unreachable.
+"""
+import collections
+import datetime
+import json
+import re
+import subprocess
+import sys
+import urllib.parse
+
+SVC = "/api/v1/namespaces/observability/services/vl-victoria-logs-single-server:9428/proxy/select/logsql/query"
+HOURS = 24
+if len(sys.argv) > 1 and sys.argv[1].isdigit():
+    HOURS = max(1, min(72, int(sys.argv[1])))
+NOW = f"_time:{HOURS}h"
+OFFSET = HOURS + (48 if HOURS == 24 and datetime.date.today().weekday() == 0 else 0)
+PREV = f"_time:{HOURS}h offset {OFFSET}h"
+# Error / warning lines: words in any format (JSON, logfmt, text) plus klog prefixes E1130 / W1130.
+ERR = '(~"(?i)\\b(error|fatal|panic|failed|exception)\\b" OR ~"^[EF][0-9]{4} ")'
+WARN = '(~"(?i)\\b(warn|warning)\\b" OR ~"^W[0-9]{4} ")'
+NS = "k8s.namespace.name"
+MAXLEN = 160
+
+
+def query(q, limit=None):
+    url = SVC + "?query=" + urllib.parse.quote(q)
+    if limit:
+        url += f"&limit={limit}"
+    r = subprocess.run(["kubectl", "get", "--raw", url, "--request-timeout=30s"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or "kubectl failed").strip().splitlines()[-1][:120])
+    return [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
+
+
+REDACT = [
+    (re.compile(r"https?://\S+"), "<url>"),
+    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "<email>"),
+    (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b"), "<ip>"),
+    (re.compile(r"\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){3,7}\b|\b[0-9a-f]{1,4}::[0-9a-f:]*", re.I), "<ip6>"),
+    (re.compile(r"(?i)\b(bearer|basic)\s+\S+"), r"\1 <redacted>"),
+    (re.compile(r"(?i)(token|password|passwd|secret|api[_-]?key|authorization)([\"'=: ]+)\S+"), r"\1\2<redacted>"),
+    (re.compile(r"\beyJ[\w-]+\.[\w-]+\.[\w-]*"), "<jwt>"),
+    # Long mixed letter+digit strings (keys, tokens). Names like longhorn-system/csi-attacher stay.
+    (re.compile(r"\b(?=[A-Za-z0-9+_-]*\d)(?=[A-Za-z0-9+_-]*[A-Za-z])[A-Za-z0-9+_-]{32,}={0,2}"), "<token>"),
+]
+# For grouping only: numbers, hex ids, times, pod name hashes vary between otherwise equal lines.
+NORM = [
+    (re.compile(r"^[EWIF]\d{4} [\d:.]+\s+\d+ "), ""),  # klog prefix: E1130 01:40:42.58 1
+    (re.compile(r"\d{4}-\d\d-\d\dT[\d:.]+Z?|\b\d\d:\d\d:\d\d(\.\d+)?\b"), "<t>"),
+    (re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I), "<uuid>"),
+    (re.compile(r"\b[0-9a-f]{12,}\b", re.I), "<hex>"),
+    (re.compile(r"-[a-z0-9]{8,10}-[a-z0-9]{5}\b"), "-<pod>"),
+    (re.compile(r"\d+"), "N"),
+    (re.compile(r"\s+"), " "),
+]
+
+
+def redact(s):
+    for rx, rep in REDACT:
+        s = rx.sub(rep, s)
+    return s
+
+
+def pattern(msg):
+    s = redact(msg)
+    for rx, rep in NORM:
+        s = rx.sub(rep, s)
+    return s.strip()[:MAXLEN]
+
+
+def cut(s, n=MAXLEN):
+    s = re.sub(r"\s+", " ", s).strip()
+    return s if len(s) <= n else s[: n - 3] + "..."
+
+
+def counts(flt, by):
+    rows = query(f"{flt} | stats by ({by}) count() n")
+    return {r.get(by, "") or "-": int(r["n"]) for r in rows}
+
+
+def main():
+    out, look = [], []
+    try:
+        total = query(f"{NOW} | stats count() n")
+    except RuntimeError as e:
+        print(f"VICTORIALOGS: UNREACHABLE ({redact(str(e))})")
+        return 2
+    total_now = int(total[0]["n"]) if total else 0
+    total_prev = int((query(f"{PREV} | stats count() n") or [{"n": 0}])[0]["n"])
+
+    err_now, err_prev = counts(f"{NOW} {ERR}", NS), counts(f"{PREV} {ERR}", NS)
+    warn_now, warn_prev = counts(f"{NOW} {WARN}", NS), counts(f"{PREV} {WARN}", NS)
+    nodes = counts(NOW, "k8s.node.name")
+
+    prev_label = "Friday" if OFFSET > HOURS else f"previous {HOURS}h"
+    out.append(f"LOG REPORT last {HOURS}h ({prev_label} in brackets)")
+    out.append(f"LINES {total_now} ({total_prev}); errors {sum(err_now.values())} ({sum(err_prev.values())}); "
+               f"warnings {sum(warn_now.values())} ({sum(warn_prev.values())})")
+    out.append("BY NODE " + ", ".join(f"{k} {v}" for k, v in sorted(nodes.items(), key=lambda x: -x[1])))
+    if total_prev and total_now < total_prev * 0.3:
+        look.append("far fewer log lines than the day before (node or collector down for part of the day?)")
+
+    out.append("ERRORS BY NAMESPACE (top 8)")
+    for ns, n in sorted(err_now.items(), key=lambda x: -x[1])[:8]:
+        p = err_prev.get(ns, 0)
+        mark = ""
+        if n >= 50 and n > 3 * max(p, 1):
+            mark = "  UP"
+            look.append(f"errors in {ns} up {p} -> {n}")
+        out.append(f"  {ns}: {n} ({p}), warn {warn_now.get(ns, 0)} ({warn_prev.get(ns, 0)}){mark}")
+
+    # Top error patterns now vs patterns seen in the previous window.
+    lines_now = query(f"{NOW} {ERR} | fields _msg, {NS}, k8s.container.name", limit=3000)
+    lines_prev = query(f"{PREV} {ERR} | fields _msg", limit=3000)
+    seen_prev = {pattern(l.get("_msg", "")) for l in lines_prev}
+    pc, sample, where = collections.Counter(), {}, {}
+    for l in lines_now:
+        p = pattern(l.get("_msg", ""))
+        pc[p] += 1
+        sample.setdefault(p, l.get("_msg", ""))
+        where.setdefault(p, f"{l.get(NS, '-')}/{l.get('k8s.container.name', '-')}")
+    capped = " (first 3000 lines)" if len(lines_now) >= 3000 else ""
+    out.append(f"TOP ERROR PATTERNS{capped}")
+    for p, n in pc.most_common(10):
+        new = " NEW" if p not in seen_prev else ""
+        out.append(f"  {n}x {where[p]}{new}: {cut(redact(sample[p]), 110)}")
+    new_pats = [p for p in pc if p not in seen_prev and pc[p] >= 5]
+    if new_pats:
+        look.append(f"{len(new_pats)} error pattern(s) not seen the day before (marked NEW)")
+
+    # Pods whose log volume jumped (noisy loop) compared with the previous window.
+    pod_now, pod_prev = counts(NOW, "k8s.pod.name"), counts(PREV, "k8s.pod.name")
+    noisy = [(p, n, pod_prev.get(p, 0)) for p, n in pod_now.items()
+             if n >= 2000 and p in pod_prev and n > 5 * max(pod_prev[p], 1)]
+    out.append("NOISY PODS (5x more lines than the day before)" + ("" if noisy else ": none"))
+    for p, n, prev in sorted(noisy, key=lambda x: -x[1])[:5]:
+        out.append(f"  {p}: {n} ({prev})")
+        look.append(f"pod {p} logs 5x more than the day before")
+
+    head = "OK" if not look else f"CHECK {len(look)} item(s)"
+    print(head)
+    for i in look[:6]:
+        print(f"- {cut(i)}")
+    for line in out[: 40 - 1 - min(len(look), 6)]:
+        print(cut(line))  # every value above was redacted where it was built
+    return 1 if look else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

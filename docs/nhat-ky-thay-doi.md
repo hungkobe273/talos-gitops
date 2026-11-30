@@ -4,6 +4,16 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 30/11/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| Kiểm 08:45: w3 NotReady, SchedulingDisabled (cordon sót từ lần Talos tự tắt 27/11, sự kiện `Shutdown manager detected shutdown event`). Bộ lọc `filters.endpoints` vẫn có trên cp1/w1/w2 sau v1.14.7 và lần tắt/bật, nhưng cả 3 node vẫn luân phiên gửi tới 10.148.0.4 và IP ngoài của w3, mỗi lần đổi một cổng NAT mới, đều UNREPLIED. **Nguyên nhân:** theo tài liệu Talos, `filters.endpoints` chỉ lọc địa chỉ mà chính node đó quảng bá; áp lên cp1/w1/w2 (27/11) không đổi gì, 10.148.0.4 do w3 quảng bá. 27/11 thông lại là trùng hợp | Sự cố w3 từ 23/11 | – |
+| Luật tạm trên host2 09:06 (Hưng chạy): `iptables -t nat -I PREROUTING 1 -s 10.10.10.0/24 -d 10.148.0.4 -p udp --dport 51820 -j DNAT --to-destination <IP ngoài w3>:51820`, xoá conntrack UDP 51820. Luật khớp gói ngay. w3 Ready 09:26, Talos tự uncordon. Luật chỉ trong bộ nhớ, mất khi host2 tắt | Cho w3 thông để áp được patch lên w3 (apid w3 chờ chứng chỉ qua KubeSpan) | ngoài repo |
+| Áp `kubespan-filter-onprem.yaml` lên **w3** 09:30 (dry-run chỉ thêm `filters`, `--mode=no-reboot`). 09:31 w3 chỉ còn quảng bá IP ngoài; cp1/w1/w2 vẫn giữ bản affiliate cũ có 10.148.0.4 tới khi discovery hết hạn. Sửa chú thích patch và bảng `talos/README.md` (áp cả 4 node, chỗ cần là w3). Longhorn 3 volume healthy | Sửa bền sự cố w3 | commit này |
+| Chép machine config hiện hành 4 node về `~/talos-kvm/<node>.yaml` 09:32 (bản cũ `.bak-20261130`, quyền 600, cả 4 có bộ lọc), bước 4 README còn treo từ 27/11 | Bundle backup có bản mới | ngoài repo |
+| Skill thứ 6 `talos-log-report` v1.0.0: script chỉ đọc VictoriaLogs qua API proxy, số dòng, lỗi/cảnh báo theo namespace so với hôm trước (thứ 2 so với thứ 6), 10 mẫu lỗi (NEW nếu hôm trước không có), pod log tăng 5 lần; che IP, email, URL, token, tối đa 40 dòng, mỗi dòng 160 ký tự. Chạy thử 09:38 bằng kubeconfig admin: 14.915 dòng, 395 lỗi (phần lớn csi-snapshotter lúc khởi động lạnh). RBAC `hermes-readonly`: `services/proxy` get chỉ cho `vl-victoria-logs-single-server`. Gửi 16:30 T2–T6 bằng `talos-log-report.timer` (user hermes, gửi thẳng qua bot vào group, không qua AI) vì cron của Hermes tắt và `hermes -z` từ chối lệnh. SOUL.md thêm skill thứ 6 | Đề xuất 27/11 của anh: báo log hằng ngày lên group | commit này |
+
 ## 27/11/2026
 
 | Thay đổi | Lý do | Commit |

@@ -53,6 +53,12 @@ rules:
   - apiGroups: [metrics.k8s.io]
     resources: [nodes, pods]
     verbs: [get, list]
+  # Skill talos-log-report (30/11): query VictoriaLogs through the API server proxy, that one service only.
+  # ClusterRole + resourceNames: services/proxy on any other service (Vault, Keycloak...) stays denied.
+  - apiGroups: [""]
+    resources: [services/proxy]
+    resourceNames: [vl-victoria-logs-single-server, "vl-victoria-logs-single-server:9428"]
+    verbs: [get]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

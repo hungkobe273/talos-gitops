@@ -1,0 +1,19 @@
+# /etc/systemd/system/talos-log-report.service  (30/11)
+# Bao cao log VictoriaLogs vao group Telegram (host2/bin/talos-log-report-send.sh). Chi doc.
+[Unit]
+Description=Bao cao log hang ngay (VictoriaLogs) vao group Telegram
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=hermes
+# Script trong clone root /opt/talos-gitops: user hermes khong sua duoc.
+ExecStart=/bin/bash /opt/talos-gitops/host2/bin/talos-log-report-send.sh
+TimeoutStartSec=120
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only

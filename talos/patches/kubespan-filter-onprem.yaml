@@ -1,8 +1,9 @@
-# On-prem nodes only (cp1, w1, w2), 27/11/2026.
-# w3 advertises its GCP-internal address (10.148.0.0/20) as a KubeSpan endpoint. From on-prem it
-# is unreachable, but KubeSpan still rotates onto it and the NAT state for the external endpoint
-# expires meanwhile (sự cố w3 từ 23/11). Drop those endpoints so only the external one is tried.
-# Endpoints of the on-prem nodes (10.10.10.0/24) stay allowed.
+# Apply to w3 (the node that owns 10.148.0.0/20). Fixed 30/11/2026.
+# filters.endpoints only filters the addresses THIS node advertises as KubeSpan endpoints
+# (Talos docs: filters apply to the local node). On 27/11 it was applied to cp1/w1/w2 only, which
+# changed nothing: w3 kept advertising its GCP-internal address 10.148.0.4, the on-prem nodes kept
+# rotating onto it, and the NAT state for the external endpoint expired meanwhile (sự cố w3 từ 23/11).
+# On w3 it leaves only the external IP (learned from GCP metadata). Harmless on cp1/w1/w2 (kept).
 apiVersion: v1alpha1
 kind: KubeSpanConfig
 filters:

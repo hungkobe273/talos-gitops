@@ -1,0 +1,11 @@
+# /etc/systemd/system/talos-log-report.timer  (30/11)
+[Unit]
+Description=Bao cao log 16:30 T2-T6 (truoc backup 16:45, w3 con bat)
+
+[Timer]
+OnCalendar=Mon..Fri 16:30
+# Khong chay bu: bao cao luc host2 vua bat sang khong co y nghia.
+Persistent=false
+
+[Install]
+WantedBy=timers.target
