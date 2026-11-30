@@ -11,7 +11,7 @@ Cụm gần hết RAM: request trên worker 85–97% (30/10), host2 còn khoản
 - **w3**: VM GCP e2-standard-2 (2 vCPU, 8 GB), đĩa 50 GB, Talos v1.14.2, asia-southeast1-b, bật theo lịch 08:15–17:15 T2–T6 như Jenkins/GitLab. Chi phí khoảng 1,2 triệu đ đến hết hạn credit.
 - **KubeSpan** (WireGuard có sẵn trong Talos) nối w3 với cp1/w1/w2 qua Internet. Firewall GCP chỉ mở UDP 51820 và TCP 50000 cho IP công cộng của công ty. Không mở 6443 hay HAProxy ra Internet.
 - w3 có taint `cloud=gcp:NoSchedule`; chỉ pod có toleration mới lên.
-- **Chạy trên w3**: Prometheus 752Mi, Alertmanager 112Mi, VictoriaLogs 96Mi và job lúc deploy (ZAP 320Mi, smoke test). Khoảng 2,7 GB kể cả DaemonSet, phần hệ thống và dự phòng; còn chỗ cho việc khác.
+- **Chạy trên w3**: Prometheus 752Mi, Alertmanager 112Mi, VictoriaLogs 96Mi (VictoriaLogs về w2 từ 30/11, [ke-hoach-victorialogs-onprem.md](ke-hoach-victorialogs-onprem.md)) và job lúc deploy (ZAP 320Mi, smoke test). Khoảng 2,7 GB kể cả DaemonSet, phần hệ thống và dự phòng; còn chỗ cho việc khác.
 - **Giữ ở host2**: Keycloak, Vault, Harbor, Argo CD, Traefik, Kyverno, demo-app (cả bản preview), **Grafana**. Mất Internet thì chỉ mất Prometheus/Alertmanager/log; app, đăng nhập và deploy vẫn chạy.
 - **Grafana và bản preview không lên w3 được**: `keycloak.talos.internal` và `harbor.talos.internal` trỏ IP LAN của host2 (StaticHostConfig). KubeSpan chỉ nối IP của node, w3 không tới được IP này: Grafana không đăng nhập OIDC được, pod preview không kéo được image từ Harbor.
 - Dự kiến sau khi chuyển: w1 khoảng 78%, w2 khoảng 80% request (w2 có thêm 320Mi trống lúc deploy vì ZAP chạy trên w3).

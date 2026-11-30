@@ -1,6 +1,6 @@
 # Kế hoạch: chuyển VictoriaLogs từ w3 về on-prem (30/11/2026)
 
-Trạng thái: **bản kế hoạch, chưa làm.** Soạn 30/11, theo phát hiện của Phúc trong buổi nghiên cứu báo cáo log.
+Trạng thái: **đã làm 30/11 12:58–13:00** (xem nhật ký). Soạn 30/11, theo phát hiện của Phúc trong buổi nghiên cứu báo cáo log.
 
 ## 1. Vấn đề
 
