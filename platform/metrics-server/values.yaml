@@ -1,0 +1,15 @@
+# metrics-server (30/11/2026, draft by Phúc's session: TTS_QTDV design/log-report-nghien-cuu-30-11.md).
+# metrics.k8s.io for kubectl top, Headlamp CPU/RAM and the Longhorn metrics collector (which logged
+# "could not find the requested resource (get pods.metrics.k8s.io)" all day without it).
+# Talos kubelets serve self-signed certs: skip verification (lab). The proper way is
+# machine.kubelet.extraArgs rotate-server-certificates: true + kubelet-serving-cert-approver,
+# left for a Talos maintenance window.
+args:
+  - --kubelet-insecure-tls
+  - --kubelet-preferred-address-types=InternalIP
+replicas: 1
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {memory: 128Mi}
+# No priorityClassName (0): movable, may be preempted at cold start; talos-pinned is for local-path pods.
+# No toleration for w3 (cloud=gcp:NoSchedule): it stays on w1/w2, which are on whenever the cluster is.
