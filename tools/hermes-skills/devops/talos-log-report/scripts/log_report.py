@@ -99,8 +99,10 @@ def main():
     warn_now, warn_prev = counts(f"{NOW} {WARN}", NS), counts(f"{PREV} {WARN}", NS)
     nodes = counts(NOW, "k8s.node.name")
 
-    prev_label = "Friday" if OFFSET > HOURS else f"previous {HOURS}h"
-    out.append(f"LOG REPORT last {HOURS}h ({prev_label} in brackets)")
+    vn = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=7)
+    then = vn - datetime.timedelta(hours=OFFSET)
+    out.append(f"LOG REPORT {vn:%Y-%m-%d %H:%M} Vietnam time, last {HOURS}h; in brackets the {HOURS}h "
+               f"ending {then:%a %Y-%m-%d %H:%M}")
     out.append(f"LINES {total_now} ({total_prev}); errors {sum(err_now.values())} ({sum(err_prev.values())}); "
                f"warnings {sum(warn_now.values())} ({sum(warn_prev.values())})")
     out.append("BY NODE " + ", ".join(f"{k} {v}" for k, v in sorted(nodes.items(), key=lambda x: -x[1])))
