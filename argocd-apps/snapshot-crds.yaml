@@ -1,0 +1,21 @@
+# VolumeSnapshot CRDs for Longhorn's csi-snapshotter (30/11). Manifests: platform/snapshot-crds.
+# Roll back: delete this file; prune removes the CRDs (nothing uses them).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: snapshot-crds
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:hungkobe273/talos-gitops.git
+    targetRevision: main
+    path: platform/snapshot-crds
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

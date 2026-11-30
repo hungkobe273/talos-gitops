@@ -1,0 +1,11 @@
+# VolumeSnapshot CRDs (30/11/2026). Longhorn runs csi-snapshotter v8.6.0, which without these CRDs logs
+# "Failed to watch ... VolumeSnapshotClass: the server could not find the requested resource" about twice
+# a minute all day (most of the longhorn-system errors in the daily log report). CRDs only: no
+# snapshot-controller, so no VolumeSnapshot is ever acted on; nothing uses them yet.
+# Pinned to the same tag as the csi-snapshotter image (image.csi.snapshotter.tag in the Longhorn chart).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/v8.6.0/client/config/crd/snapshot.storage.k8s.io_volumesnapshotclasses.yaml
+  - https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/v8.6.0/client/config/crd/snapshot.storage.k8s.io_volumesnapshotcontents.yaml
+  - https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/v8.6.0/client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml
