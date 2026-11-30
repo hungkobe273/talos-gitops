@@ -35,3 +35,29 @@ Kết luận: Prometheus vừa đủ chỗ trên w1 khi w3 đang chạy (w1 lên
    `topk(20, count by (__name__)({__name__=~".+"}))`, `count by (job)({__name__=~".+"})`.
 2. Đối chiếu với các dashboard Grafana và PrometheusRule đang dùng (trong `platform/monitoring/` và các `prometheusrule.yaml`), để không bỏ metric đang có người dùng.
 3. Soạn diff values `kube-prometheus-stack` (`metricRelabelings` drop) và thử trên một job trước.
+
+## 4. Kết quả đo (30/11 13:29)
+
+Chuỗi theo job: apiserver 60.290 (46 %), kubelet 21.011, kube-state-metrics 7.756, node-exporter 6.429, longhorn-backend 4.425, Grafana 3.989, argocd-server 2.379, còn lại dưới 2.200 mỗi job. Chuỗi `*_bucket` (histogram) chiếm khoảng 60.800.
+
+Đối chiếu với rule đang nạp trong Prometheus (`/api/v1/rules`) và dashboard Grafana (ConfigMap `grafana_dashboard=1`). Các metric dưới đây **không rule hay dashboard nào dùng**, bỏ được:
+
+| Metric | Chuỗi | Job |
+|---|---|---|
+| `apiserver_watch_events_dispatch_duration_seconds_bucket` | 7.434 | apiserver |
+| `apiserver_request_duration_seconds_bucket` (rule dùng bản `_sli_`) | 6.020 | apiserver |
+| `apiserver_watch_list_duration_seconds_bucket` | 5.382 | apiserver |
+| `apiserver_storage_list_duration_seconds_bucket` | 4.320 | apiserver |
+| `apiserver_watch_cache_*_bucket` (2 metric) | 4.779 | apiserver |
+| `apiserver_request_body_size_bytes_bucket` | 3.296 | apiserver |
+| `apiserver_response_sizes_bucket` | 2.600 | apiserver |
+| `apiserver_watch_events_sizes_bucket` | 1.683 | apiserver |
+| `kubernetes_feature_enabled` | 1.270 | apiserver, kubelet |
+| `grpc_server_handled_total` | 1.938 | argocd-server |
+| `longhorn_workqueue_*_bucket`, `longhorn_rest_client_*_bucket` | 3.212 | longhorn-backend |
+
+Tổng khoảng 42.000 chuỗi (khoảng 32 %). Giữ lại: `apiserver_request_sli_duration_seconds_bucket` (54 rule, 2 dashboard), `etcd_request_duration_seconds_bucket` (1 rule), `kubelet_runtime_operations_duration_seconds_bucket`, `storage_operation_duration_seconds_bucket`, `workqueue_queue_duration_seconds_bucket` (có dashboard).
+
+Ước tính sau khi bỏ: khoảng 88.000 chuỗi, RAM khoảng 450–500Mi. Muốn xuống khoảng 400Mi thì phải bớt thêm cAdvisor (mỗi metric mạng khoảng 291 chuỗi) hoặc kube-state-metrics, nhưng các metric này dashboard có dùng.
+
+Cách làm: `kubeApiServer.serviceMonitor.metricRelabelings` và `kubelet.serviceMonitor.metricRelabelings` trong `platform/monitoring/values.yaml` (action `drop` theo `__name__`). Longhorn và Argo CD sửa ServiceMonitor ở app của chúng. Prometheus chỉ nạp lại cấu hình, không khởi động lại; chuỗi cũ hết khỏi head sau khoảng 2 giờ.
