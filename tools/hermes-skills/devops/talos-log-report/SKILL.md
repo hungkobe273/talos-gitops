@@ -1,7 +1,7 @@
 ---
 name: talos-log-report
 description: Summarise the central logs (VictoriaLogs) of the talos-kvm cluster for the last 24 hours with one read-only script - error and warning counts by namespace compared with the day before, the most frequent error patterns, error patterns that are new, pods that suddenly log much more. Use when the user asks for a log report, "any errors today", "what happened in the logs", or after an incident.
-version: 1.0.3
+version: 1.0.4
 platforms: [linux]
 metadata:
   hermes:
@@ -27,6 +27,9 @@ Answer in the language the user wrote in. Run the script immediately, do not rea
 - Error lines are matched by words (error, failed, fatal, panic, exception) and klog prefixes (E1130 ...). A line can say "error" and still be harmless (for example "0 errors"). Do not call a component broken from a count alone.
 - `COLD START` line: errors from 15 min before to 15 min after each node became Ready (CSI socket not ready, failed to watch, lease lost) are start-up noise. The script already removed them from every count and pattern below; mention the line once, do not treat it as a problem.
 - `csi-snapshotter` "Failed to watch ... VolumeSnapshotClass ... could not find the requested resource": the VolumeSnapshot CRDs were missing until 30/11 (app `snapshot-crds`). In windows before 30/11 ~10:45 this was chronic noise (about 2 lines per minute). If it shows up after that, the CRDs are gone: check `kubectl get crd | grep snapshot.storage` and the Argo CD app `snapshot-crds`.
+- `COVERAGE` line: hours that have any log line. VictoriaLogs runs on w3 (GCP); when w3 is off or NotReady, no log of the whole cluster is stored for those hours. Empty hours are reported as a CHECK item. If the comparison window has almost no data, the script prints no UP/NEW marks: then say "no comparison possible", never "errors went down".
+- Only the last Ready transition of each node is known, so an earlier cold start the same day (for example w3 restarted mid-morning) may not be set apart.
+- Known noise: Longhorn "could not find the requested resource (get pods.metrics.k8s.io / nodes.metrics.k8s.io)" - the cluster has no metrics-server; harmless. A velero pod logging thousands of lines while a backup runs (ItemBlock processing/finished) is normal.
 - `<ip>`, `<url>`, `<email>`, `<token>`, `<redacted>` are masks put in by the script. Never try to recover the original values.
 - `BY NODE ... -` are lines without a node name (cluster-level sources). Not an error.
 

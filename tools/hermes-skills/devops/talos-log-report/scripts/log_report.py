@@ -127,6 +127,18 @@ def main():
     total_now = int(total[0]["n"]) if total else 0
     total_prev = int((query(f"{PREV} | stats count() n") or [{"n": 0}])[0]["n"])
 
+    # Coverage: hours that have any log line. VictoriaLogs runs on w3, so hours with w3 off are empty
+    # for the whole cluster (24, 25, 28/11). Compare per hour of data, and only if the other window has data.
+    def hours(flt):
+        return sorted(r["_time"] for r in query(f"{flt} | stats by (_time:1h) count() n"))
+    h_now, h_prev = hours(NOW), hours(PREV)
+    comparable = len(h_prev) >= 3
+    gaps = 0
+    if h_now:
+        first = datetime.datetime.fromisoformat(h_now[0].replace("Z", "+00:00"))
+        last = datetime.datetime.fromisoformat(h_now[-1].replace("Z", "+00:00"))
+        gaps = int((last - first).total_seconds() // 3600) + 1 - len(h_now)
+
     cold = cold_windows()
     in_cold = " OR ".join(f"_time:[{tfmt(a)}, {tfmt(b)})" for a, b in cold)
     not_cold = f" NOT ({in_cold})" if cold else ""
@@ -146,15 +158,20 @@ def main():
         top = ", ".join(f"{k} {v}" for k, v in sorted(cold_err.items(), key=lambda x: -x[1])[:3])
         out.append(f"COLD START (Vietnam time {'; '.join(f'{vnt(a)}-{vnt(b)}' for a, b in cold)}): "
                    f"{sum(cold_err.values())} errors set apart, not in the counts below ({top or 'none'})")
+    out.append(f"COVERAGE {len(h_now)}h with data ({len(h_prev)}h)"
+               + (f"; {gaps} empty hour(s) between first and last (VictoriaLogs or w3 down)" if gaps else "")
+               + ("" if comparable else "; comparison window has almost no data, no UP/NEW marks"))
+    if gaps:
+        look.append(f"{gaps} hour(s) without any log line today (VictoriaLogs on w3 down?)")
     out.append("BY NODE " + ", ".join(f"{k} {v}" for k, v in sorted(nodes.items(), key=lambda x: -x[1])))
-    if total_prev and total_now < total_prev * 0.3:
-        look.append("far fewer log lines than the day before (node or collector down for part of the day?)")
+    if comparable and h_now and total_now / len(h_now) < 0.3 * total_prev / len(h_prev):
+        look.append("far fewer log lines per hour than the day before (node or collector down?)")
 
     out.append("ERRORS BY NAMESPACE (top 8)")
     for ns, n in sorted(err_now.items(), key=lambda x: -x[1])[:8]:
         p = err_prev.get(ns, 0)
         mark = ""
-        if n >= 50 and n > 3 * max(p, 1):
+        if comparable and n >= 50 and n > 3 * max(p, 1):
             mark = "  UP"
             look.append(f"errors in {ns} up {p} -> {n}")
         out.append(f"  {ns}: {n} ({p}), warn {warn_now.get(ns, 0)} ({warn_prev.get(ns, 0)}){mark}")
@@ -172,9 +189,9 @@ def main():
     capped = " (first 3000 lines)" if len(lines_now) >= 3000 else ""
     out.append(f"TOP ERROR PATTERNS{capped}")
     for p, n in pc.most_common(10):
-        new = " NEW" if p not in seen_prev else ""
+        new = " NEW" if comparable and p not in seen_prev else ""
         out.append(f"  {n}x {where[p]}{new}: {cut(redact(sample[p]), 110)}")
-    new_pats = [p for p in pc if p not in seen_prev and pc[p] >= 5]
+    new_pats = [p for p in pc if comparable and p not in seen_prev and pc[p] >= 5]
     if new_pats:
         look.append(f"{len(new_pats)} error pattern(s) not seen the day before (marked NEW)")
 
