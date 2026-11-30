@@ -52,7 +52,8 @@ resource "google_cloud_scheduler_job" "w3_stop_mon_wed" {
   description      = "Stop w3 at 10:40 on Mon/Wed (cluster is off from 10:30)"
   name             = "w3-stop-mon-wed"
   # 16/11: paused (Mon/Wed full work days). 18/11: active again on Hưng's request, Mon/Wed stop at 10:40.
-  paused           = false
+  # 30/11: paused again, Mon/Wed are full work days (w3 stopped mid-morning, Prometheus/VictoriaLogs down).
+  paused           = true
   project          = var.project
   region           = var.region
   schedule         = "40 10 * * 1,3"
@@ -88,8 +89,8 @@ resource "google_cloud_scheduler_job" "cicd_stop_mon_wed" {
   deletion_policy  = "DELETE"
   description      = "Stop ${each.key} at 10:40 on Mon/Wed (work day ends 10:30)"
   name             = "${each.key}-stop-mon-wed"
-  # 16/11: paused with w3-stop-mon-wed. 18/11: active again with it.
-  paused           = false
+  # 16/11: paused with w3-stop-mon-wed. 18/11: active again with it. 30/11: paused again with it.
+  paused           = true
   project          = var.project
   region           = var.region
   schedule         = "40 10 * * 1,3"
