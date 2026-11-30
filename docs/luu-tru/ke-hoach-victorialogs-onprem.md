@@ -51,7 +51,7 @@ Ngoài phạm vi: Prometheus cũng ghim lên w3 nên cũng mất metric khi w3 t
    ```
 3. Kiểm sau: pod Running trên w2, PVC mới Bound với PV ở w2, `vl_rows_ingested_total` tăng, dashboard "Log tập trung" có log mới, `bash scripts/log-report.sh 1` chạy được.
 4. Log cũ (7 ngày) nằm lại trên PV cũ ở w3, không chuyển: retention chỉ 7 ngày nên không đáng công. Sau 7 ngày xoá PV cũ (`kubectl delete pv <tên>`, local-path xoá thư mục trên w3).
-5. Ghi nhật ký; cập nhật `docs/ke-hoach-w3-gcp.md` (VictoriaLogs không còn trên w3) và Pitfalls của skill `talos-log-report` (bỏ câu VictoriaLogs chạy trên w3).
+5. Ghi nhật ký; cập nhật `docs/luu-tru/ke-hoach-w3-gcp.md` (VictoriaLogs không còn trên w3) và Pitfalls của skill `talos-log-report` (bỏ câu VictoriaLogs chạy trên w3).
 
 Lùi: revert commit bước 1, rồi xoá PVC mới và pod như bước 2. PVC mới sẽ không gắn lại được PV cũ trên w3 một cách tự động; nếu cần log cũ thì tạo PVC trỏ `volumeName` của PV cũ (đã bỏ `claimRef`).
 

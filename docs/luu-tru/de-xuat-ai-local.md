@@ -22,7 +22,7 @@ Kế hoạch thử:
 
 ### Kết quả thử 16/11 (10:10–10:25)
 
-Script: [tools/ai-bench/openrouter-bench.ps1](../tools/ai-bench/openrouter-bench.ps1). Key không nạp tiền, credit limit 0. Hai lần chạy, 42/50 request của ngày. Lần 1 đặt `max_tokens` 800: các model suy luận (reasoning) dùng hết token để "nghĩ", trả về rỗng; lần 2 nâng lên 4000 và thử lại 1 lần khi gặp 429.
+Script: [tools/ai-bench/openrouter-bench.ps1](../../tools/ai-bench/openrouter-bench.ps1). Key không nạp tiền, credit limit 0. Hai lần chạy, 42/50 request của ngày. Lần 1 đặt `max_tokens` 800: các model suy luận (reasoning) dùng hết token để "nghĩ", trả về rỗng; lần 2 nâng lên 4000 và thử lại 1 lần khi gặp 429.
 
 | Model | Trả lời được | Thời gian | Nhận xét |
 |---|---|---|---|

@@ -60,7 +60,7 @@ defaultRules:
 
 prometheus:
   prometheusSpec:
-    # On w3 (GCP worker over KubeSpan, 30/10, docs/ke-hoach-w3-gcp.md): frees 752Mi on w1 (97%).
+    # On w3 (GCP worker over KubeSpan, 30/10, docs/luu-tru/ke-hoach-w3-gcp.md): frees 752Mi on w1 (97%).
     # Scrapes by pod IP and discovers targets via the API (TCP), so the KubeSpan path is enough.
     # w3 stops at 17:15 with its GCP schedule: if the cluster stays up overnight, Prometheus is
     # down after that (pause the watchdog). Until 30/10 it was pinned to w1 (old PV deleted 03/11).

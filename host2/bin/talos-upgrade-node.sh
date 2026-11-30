@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# talos-upgrade-node.sh - nang Talos 1 node, gom cac buoc da hoc ngay 13/11 (docs/de-xuat-talos-1.14.6.md).
+# talos-upgrade-node.sh - nang Talos 1 node, gom cac buoc da hoc ngay 13/11 (docs/luu-tru/de-xuat-talos-1.14.6.md).
 #
 #   talos-upgrade-node.sh <ip-node> <version> [--yes]
 #   vd: talos-upgrade-node.sh 10.148.0.4 v1.14.6          # chi in ke hoach + kiem truoc, khong doi gi

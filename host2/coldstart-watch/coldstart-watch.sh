@@ -4,7 +4,7 @@
 #   - kube-dns EndpointSlice, CoreDNS pods, keycloak-0 (03/11 question: dbchecker waited 40 s for DNS)
 #   - 10/11: pods total/Running/Ready per node (why w2 only creates pod sandboxes at +4:30 although the
 #     node is Ready at +3:00), Longhorn volumes, vault-0, Grafana, ClusterSecretStore,
-#     host2 I/O scheduler and PSI io every 30 s (first cold start with BFQ, docs/de-xuat-bfq.md)
+#     host2 I/O scheduler and PSI io every 30 s (first cold start with BFQ, docs/luu-tru/de-xuat-bfq.md)
 # At the end it saves dbchecker logs, kube-proxy/CoreDNS/flannel logs, Warning events, and the number of
 # slow etcd requests on cp1.
 # Reads only; no Secrets are printed.

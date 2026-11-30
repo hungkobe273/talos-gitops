@@ -78,7 +78,7 @@ resource "google_cloud_scheduler_job" "w3_stop_mon_wed" {
 
 # 10/11: Mon/Wed the work day ends at 10:30, but jenkins-1 and gitlab-1 ran until 17:15 (~57 h/month, ~6.5 USD).
 # Same stop as w3, same SA. They start again at 08:15 the next day through jenkins-office-hours.
-# docs/de-xuat-giam-chi-phi-gcp.md (option A).
+# docs/luu-tru/de-xuat-giam-chi-phi-gcp.md (option A).
 locals {
   mon_wed_cicd = [google_compute_instance.jenkins_1.name, google_compute_instance.gitlab_1.name]
 }

@@ -89,7 +89,7 @@ Mục tiêu: biết w3 đã về chưa. Nếu chưa, gom đủ bằng chứng đ
 
 ## Việc 4 – Chuẩn bị gia hạn CVE cho 27/11 (30 phút, chỉ đọc và soạn)
 
-Đã chốt: 27/11 gia hạn 3 mục tới 31/12/2026 nếu chưa có bản vá. Xem [ke-hoach-cve-30-11.md](../ke-hoach-cve-30-11.md).
+Đã chốt: 27/11 gia hạn 3 mục tới 31/12/2026 nếu chưa có bản vá. Xem [ke-hoach-cve-30-11.md](../luu-tru/ke-hoach-cve-30-11.md).
 
 1. Kiểm upstream qua GitHub API: Longhorn có 1.13.1 chưa, Talos có bản mới hơn v1.14.6 kèm flannel v0.28.11 chưa.
 2. Chạy lại lệnh kiểm `/proc/*/maps` (mục 2 của file kế hoạch; lệnh đầy đủ Hưng gửi riêng). Mọi dòng phải là `: 0`.

@@ -1,6 +1,6 @@
 # Talos machine config patches
 
-Bước 1 của [docs/de-xuat-iac.md](../docs/de-xuat-iac.md) (03/11/2026). Thư mục này chỉ chứa **patch**, không chứa
+Bước 1 của [docs/luu-tru/de-xuat-iac.md](../docs/luu-tru/de-xuat-iac.md) (03/11/2026). Thư mục này chỉ chứa **patch**, không chứa
 machine config đầy đủ. Machine config có secret của cụm (CA, token, khoá mã hoá etcd, `clusterSecret`) nên vẫn chỉ
 nằm trên host2 (`~/talos-kvm/*.yaml`) và trong bundle backup mã hoá. Argo CD không đọc thư mục này.
 

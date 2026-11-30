@@ -2,7 +2,7 @@
 
 Người soạn: Hưng. Ngày 03/11/2026. Trạng thái: **anh đã duyệt toàn bộ (03/11)**, cho làm thoải mái. Kế hoạch chi tiết ở mục 5.
 
-Cập nhật 03/11 chiều: **bước 1 (patch Talos vào Git) đã làm** vì không đổi gì trên cụm, xem [talos/README.md](../talos/README.md). Bước 2–4 theo kế hoạch ở mục 5.
+Cập nhật 03/11 chiều: **bước 1 (patch Talos vào Git) đã làm** vì không đổi gì trên cụm, xem [talos/README.md](../../talos/README.md). Bước 2–4 theo kế hoạch ở mục 5.
 
 ## 1. Hiện trạng
 

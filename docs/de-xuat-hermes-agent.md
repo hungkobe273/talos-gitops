@@ -1,6 +1,6 @@
 # Đề xuất: Hermes Agent + skill cho lab (16/11/2026)
 
-Trạng thái: **đang triển khai (anh đồng ý 16/11 10:44).** Đã có RBAC chỉ đọc (`platform/hermes`, app Argo CD `hermes`) và skill `talos-cluster-health`; Hermes v0.23.2 đã cài trên host2 (17/11), skill health chạy được qua Hermes. Tiếp theo [de-xuat-ai-local.md](de-xuat-ai-local.md) mục 0 (thử model miễn phí trên OpenRouter).
+Trạng thái: **đang triển khai (anh đồng ý 16/11 10:44).** Đã có RBAC chỉ đọc (`platform/hermes`, app Argo CD `hermes`) và skill `talos-cluster-health`; Hermes v0.23.2 đã cài trên host2 (17/11), skill health chạy được qua Hermes. Tiếp theo [de-xuat-ai-local.md](luu-tru/de-xuat-ai-local.md) mục 0 (thử model miễn phí trên OpenRouter).
 
 ## 1. Yêu cầu
 

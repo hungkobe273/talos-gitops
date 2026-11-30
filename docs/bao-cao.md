@@ -47,7 +47,7 @@ Sơ đồ tổng thể, hạ tầng, luồng deploy và bảng thành phần: [k
 - Nâng Kubernetes 1.37.2 sáng 16/11 (7,5 phút, API gián đoạn ngắn). Flannel nay cấp cho pod MTU 1330 (KubeSpan 1380 trừ 50 byte VXLAN), nên gói từ pod sang w3 không vượt MTU. Pod đã restart theo đợt; instance-manager của Longhorn giữ MTU cũ tới lần khởi động lạnh sau (restart nó sẽ ngắt volume).
 
 **Máy**
-- cp1 2 vCPU/4 GB và w1 2 vCPU/4 GB (12/11 chuyển 512 MiB từ w1 sang cp1, [de-xuat-ram-cp1.md](de-xuat-ram-cp1.md)); w2 2 vCPU/4,5 GB.
+- cp1 2 vCPU/4 GB và w1 2 vCPU/4 GB (12/11 chuyển 512 MiB từ w1 sang cp1, [de-xuat-ram-cp1.md](luu-tru/de-xuat-ram-cp1.md)); w2 2 vCPU/4,5 GB.
 - Mạng NAT `10.10.10.0/24` trên kvm-host2 (i7-6700, 16 GB RAM, 1 HDD).
 - w3 là VM GCP e2-standard-2 8 GB ở asia-southeast1, bật 08:15–17:15 T2–T6 (từ 16/11 T2/T4 không tắt sớm).
 - Request RAM sau khi cân lại pod 13/11: w1 67 %, w2 78 %, w3 38 %.
@@ -189,7 +189,7 @@ Sáng hôm sau Longhorn không phải dựng lại bản sao. Lần chạy 13/11
 - **Log dịch vụ Talos (etcd, kubelet) chỉ nằm trong RAM của node**, giữ khoảng 45 phút; audit log apiserver giữ khoảng 1 ngày.
 - **sudo không mật khẩu** trên host2; thu hẹp sau, cần anh duyệt.
 - **Hạn cần nhớ:**
-  - danh sách bỏ qua CVE của image-scan hết hạn 30/11: quét 17/11 xác nhận flannel v0.28.10 vẫn còn mã brotli, chưa có Longhorn 1.13.1; các gói không được nạp lúc chạy. Kế hoạch: nâng khi có bản vá, nếu tới 27/11 chưa có thì gia hạn tới 31/12 ([ke-hoach-cve-30-11.md](ke-hoach-cve-30-11.md));
+  - danh sách bỏ qua CVE của image-scan hết hạn 30/11: quét 17/11 xác nhận flannel v0.28.10 vẫn còn mã brotli, chưa có Longhorn 1.13.1; các gói không được nạp lúc chạy. Kế hoạch: nâng khi có bản vá, nếu tới 27/11 chưa có thì gia hạn tới 31/12 ([ke-hoach-cve-30-11.md](luu-tru/ke-hoach-cve-30-11.md));
   - PAT `ghcr-pull` hết hạn 13/01/2027;
   - GCP Free Trial (gồm khoá KMS của Vault) hết 22/01/2027.
 

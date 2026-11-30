@@ -1,6 +1,6 @@
 # Terraform cho GCP
 
-Giai đoạn 1 của [docs/de-xuat-iac.md](../../docs/de-xuat-iac.md). **Xong 06/11/2026:** 40 tài nguyên đã import vào
+Giai đoạn 1 của [docs/luu-tru/de-xuat-iac.md](../../docs/luu-tru/de-xuat-iac.md). **Xong 06/11/2026:** 40 tài nguyên đã import vào
 state, `terraform plan` báo `No changes`. Từ giờ sửa hạ tầng GCP bằng Terraform; sửa tay trên Console thì lần
 `plan` sau sẽ báo lệch.
 

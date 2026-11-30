@@ -18,5 +18,5 @@ resources:
   - externalsecret.yaml
 images:
   - name: ghcr.io/hungkobe273/talos-demo-app
-    # Pulled straight from ghcr (09/11, Harbor removed: docs/ke-hoach-bo-harbor.md).
+    # Pulled straight from ghcr (09/11, Harbor removed: docs/luu-tru/ke-hoach-bo-harbor.md).
     newTag: jenkins-sha-ec763f3 # updated by talos-demo-app Jenkins
