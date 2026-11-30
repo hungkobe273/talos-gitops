@@ -16,6 +16,32 @@ kubeProxy:
 windowsMonitoring:
   enabled: false
 
+# 30/11: drop series no rule or Grafana dashboard uses (docs/ke-hoach-prometheus-onprem.md, measured
+# 13:29: ~42k of ~130k series). Setting metricRelabelings replaces the chart default list, so the
+# chart's own drops (92.2.0) are copied first. Roll back: delete these two blocks.
+kubeApiServer:
+  serviceMonitor:
+    metricRelabelings:
+      # chart default: drop noisy apiserver/etcd buckets by le
+      - action: drop
+        regex: (etcd_request|apiserver_request_slo|apiserver_request_sli|apiserver_request)_duration_seconds_bucket;(0\.15|0\.2|0\.3|0\.35|0\.4|0\.45|0\.6|0\.7|0\.8|0\.9|1\.25|1\.5|1\.75|2|3|3\.5|4|4\.5|6|7|8|9|15|20|40|45|50)(\.0)?
+        sourceLabels: [__name__, le]
+      # 30/11: unused histograms (~37k series). apiserver_request_sli_duration_seconds_bucket stays (54 rules).
+      - action: drop
+        sourceLabels: [__name__]
+        regex: apiserver_(watch_events_dispatch_duration_seconds|request_duration_seconds|watch_list_duration_seconds|storage_list_duration_seconds|watch_cache_[a-z_]+_seconds|request_body_size_bytes|response_sizes|watch_events_sizes)_bucket|kubernetes_feature_enabled
+kubelet:
+  serviceMonitor:
+    metricRelabelings:
+      # chart default: reduce bucket cardinality of kubelet storage operations
+      - action: drop
+        sourceLabels: [__name__, le]
+        regex: (csi_operations|storage_operation_duration)_seconds_bucket;(0.25|2.5|15|25|120|600)(\.0)?
+      # 30/11: one series per feature gate per node, unused
+      - action: drop
+        sourceLabels: [__name__]
+        regex: kubernetes_feature_enabled
+
 defaultRules:
   rules:
     etcd: false
