@@ -62,7 +62,7 @@ Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đâ
 
 | Thay đổi | Lý do | Commit |
 |---|---|---|
-| Phúc vận hành (Hưng nghỉ). 08:43–08:52 NTP chưa đồng bộ vì host2 chưa qua portal; đăng nhập portal bằng Firefox khoảng 08:55, 09:01 `synchronized: yes`, UDP 123 ra/về bình thường | Bàn giao [ban-giao-2026-11-25-phuc.md](ban-giao-2026-11-25-phuc.md) | ngoài repo |
+| Phúc vận hành (Hưng nghỉ). 08:43–08:52 NTP chưa đồng bộ vì host2 chưa qua portal; đăng nhập portal bằng Firefox khoảng 08:55, 09:01 `synchronized: yes`, UDP 123 ra/về bình thường | Bàn giao [ban-giao-2026-11-25-phuc.md](noi-bo/ban-giao-2026-11-25-phuc.md) | ngoài repo |
 | w3 NotReady. KubeSpan từ cp1: w3 `unknown`, RX 0, `lastHandshakeTime` 0001-01-01 (chưa handshake lần nào); PeerSpec w3 có cả IP nội bộ 10.148.0.4 và IP ngoài, KubeSpanEndpoint chỉ có w1, w2. tcpdump host2 09:13:32–09:13:52 (bỏ lưu lượng 10.10.10.0/24): w1, w2 gửi tới IP ngoài của w3, cp1 gửi tới 10.148.0.4 (vô ích), gói đã NAT ra card ngoài, 0 gói về. Phúc không reset w3 (23/11 thử 2 lần không đỡ) | Ghi lại, chuyển Hưng | ngoài repo |
 | Backup tay 09:23: lỗi, pod `kc-backup` Pending (request 64Mi, w1 3370Mi / w2 3858Mi = 98 %, không preempt được). etcd OK (73,7 MB); Keycloak, Vault, offsite OK gần nhất vẫn 20/11. Job `image-scan-29926245` 09:45 Pending vì thiếu RAM (request 256Mi), chưa có lần quét nào sau Argo CD v3.6.2 | Hệ quả w3 NotReady | ngoài repo |
 | Kiểm CVE: Longhorn chưa có 1.13.1; Talos v1.14.7 phát hành 24/11 kèm flannel v0.28.11. `/proc/*/maps`: 7/8 pod ra 0, flannel trên w3 không exec được (timeout tới kubelet w3) | Chuẩn bị hạn 30/11 | – |

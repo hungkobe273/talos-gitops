@@ -6,7 +6,7 @@ Cách dùng: mở session AI (Claude hoặc Gemini) trong một thư mục trố
 
 ## 1. Tình hình cuối ngày 23/11 (đọc trước)
 
-Chi tiết ở [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md), mục 23/11.
+Chi tiết ở [nhat-ky-thay-doi.md](../nhat-ky-thay-doi.md), mục 23/11.
 
 - **Argo CD đã lên v3.6.2** (chart 10.18.2, helm rev 18 deployed 14:24). Lúc kiểm, 23/25 app Synced/Healthy. Hai app `monitoring` và `victoria-logs` hỏng vì Prometheus và VictoriaLogs chỉ chạy trên w3, mà w3 đang mất kết nối.
 - **Sự cố w3 13:17, chưa sửa:** KubeSpan tới w3 mất sau 6 phút chạy. Các node on-prem gửi handshake WireGuard (UDP 51820) tới w3 nhưng không có gói trả về. Đã thử `gcloud reset` và stop/start, không đỡ. Firewall GCP vẫn đúng. Đang nghi mạng công ty chặn hoặc giới hạn UDP, nhưng chưa có bằng chứng.
@@ -89,7 +89,7 @@ Mục tiêu: biết w3 đã về chưa. Nếu chưa, gom đủ bằng chứng đ
 
 ## Việc 4 – Chuẩn bị gia hạn CVE cho 27/11 (30 phút, chỉ đọc và soạn)
 
-Đã chốt: 27/11 gia hạn 3 mục tới 31/12/2026 nếu chưa có bản vá. Xem [ke-hoach-cve-30-11.md](ke-hoach-cve-30-11.md).
+Đã chốt: 27/11 gia hạn 3 mục tới 31/12/2026 nếu chưa có bản vá. Xem [ke-hoach-cve-30-11.md](../ke-hoach-cve-30-11.md).
 
 1. Kiểm upstream qua GitHub API: Longhorn có 1.13.1 chưa, Talos có bản mới hơn v1.14.6 kèm flannel v0.28.11 chưa.
 2. Chạy lại lệnh kiểm `/proc/*/maps` (mục 2 của file kế hoạch; lệnh đầy đủ Hưng gửi riêng). Mọi dòng phải là `: 0`.
