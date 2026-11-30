@@ -1,6 +1,6 @@
 # Phương án: Prometheus khi w3 tắt (30/11/2026)
 
-Trạng thái: **phân tích, chưa làm.** Cùng câu hỏi với [ke-hoach-victorialogs-onprem.md](ke-hoach-victorialogs-onprem.md), nhưng Prometheus nặng hơn nhiều.
+Trạng thái: **bước B (phần apiserver/kubelet) đã áp 30/11 13:50**, tổng mẫu mỗi lần scrape còn khoảng 77.900; đo RAM sáng 01/12 rồi quyết A. Cùng câu hỏi với [ke-hoach-victorialogs-onprem.md](ke-hoach-victorialogs-onprem.md), nhưng Prometheus nặng hơn nhiều.
 
 ## 1. Số liệu (30/11 13:14, có metrics-server)
 
