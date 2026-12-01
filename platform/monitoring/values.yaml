@@ -145,6 +145,13 @@ alertmanager:
         - receiver: "null"
           matchers:
             - alertname = "InfoInhibitor"
+        # 01/12: image-scan failures are reported by ImageScanCritical (newest job only). The generic
+        # KubeJobFailed would keep firing for an older failed job kept by failedJobsHistoryLimit.
+        - receiver: "null"
+          matchers:
+            - alertname = "KubeJobFailed"
+            - namespace = "demo"
+            - job_name =~ "image-scan-.*"
     inhibit_rules:
       # Keycloak NotReady (often DB/Internet) also trips KeycloakDown: send only one message.
       - source_matchers:
