@@ -69,6 +69,11 @@ server:
     enabled: true
     serviceMonitor:
       enabled: true
+      # 01/12: ~1.9k series, no rule/dashboard uses it (docs/ke-hoach-prometheus-onprem.md).
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: grpc_server_handled_total
+          action: drop
   ingress:
     enabled: true
     ingressClassName: traefik
