@@ -4,6 +4,14 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 01/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| Khởi động lạnh 08:33: đồng hồ host2 đồng bộ 08:36, cp1/w1/w2 Ready. **Phép thử sạch bộ lọc KubeSpan trên w3: chưa đạt.** Endpoint w3 trên cả cp1/w1/w2 là IP ngoài (không còn 10.148.0.4), nhưng peer `down`, RX 0. Gói tới GCP (firewall `talos-w3-kubespan` ALLOWED 08:35, 08:51), host2 conntrack UNREPLIED: w3 nhận mà không trả lời. Đã thử: xoá conntrack UDP 51820 08:51 (Hưng chạy), stop/start w3 08:57 (Hưng chạy): vẫn `down` tới 09:10. host2 ra Internet bình thường. Luật DNAT 30/11 có lẽ không phải thứ làm thông (gói ra giống hệt hôm nay). Chưa rõ nguyên nhân phía w3; flow logs không dùng vì 26/11 không ghi được luồng w3 | Phép thử sạch theo kế hoạch 30/11 | – |
+| Argo CD `helm upgrade` **rev 19** 09:00 (Hưng chạy, chart 10.18.2 giữ nguyên, `--no-hooks`): argocd-server ServiceMonitor drop `grpc_server_handled_total` (khoảng 1.900 chuỗi). `helm template --api-versions monitoring.coreos.com/v1` so với values rev 18: chỉ khác khối `metricRelabelings`. Pod Argo CD kẹt Terminating trên w3 xoá cưỡng bức 09:12 (Hưng chạy); `argocd-application-controller-0` Pending (request 768Mi, w1 98 %, w2 80 %), chờ w3 | Prometheus bớt chuỗi, phần Argo CD của kế hoạch | f13e163 |
+| Kiểm: metrics-server Running, APIService True, `kubectl top node` chạy; VictoriaLogs (w2) không còn dòng `metrics.k8s.io` của Longhorn trong 30 phút (1 dòng lúc khởi động lạnh). VictoriaLogs trên w2 có log từ sáng (4.223 dòng/giờ). Chưa đo RAM Prometheus: Prometheus ghim trên w3 | Kiểm e709e35 và việc chuyển VictoriaLogs 30/11 | – |
+
 ## 30/11/2026
 
 | Thay đổi | Lý do | Commit |
