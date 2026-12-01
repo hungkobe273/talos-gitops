@@ -87,9 +87,10 @@ Dựng và vận hành một cụm Kubernetes theo cách làm của môi trườ
 |---|---|
 | `talos-cluster-stop.sh`, `talos-cluster-resume.service` | Tắt cụm có backup và tách volume sạch; sáng tự trả các app về số bản cũ |
 | `talos-backup` (16:45) | Snapshot etcd, dump DB Keycloak, snapshot Vault, khoá Sealed Secrets, CA; mã hoá GPG, đẩy lên B2 và GCS |
-| `talos-watchdog` (3 phút) | Kiểm Internet, IO, VM, API, node, Prometheus, tuổi backup; gắn taint `out-of-service` khi worker chết; báo Telegram |
+| `talos-watchdog` (3 phút) | Kiểm Internet, IO, VM, API, node, Prometheus, tuổi backup, tunnel tới w3 (từ 01/12); gắn taint `out-of-service` khi worker chết; báo Telegram |
 | `talos-upstream-check` (09:00) | Báo khi Longhorn hoặc Talos có bản mới |
 | `talos-kubespan-nat` | NAT cổng ngẫu nhiên cho KubeSpan ra Internet |
+| `kubespan-wstunnel` (từ 01/12) | Đưa KubeSpan tới w3 vào HTTPS qua jenkins-1 (wstunnel); tự kết nối lại, chờ tối đa 30 s |
 | `talos-upgrade-node.sh` | Nâng Talos từng node có kiểm trước, kiểm sau |
 | Hermes Agent + gateway Telegram | Trợ lý AI chỉ đọc (model miễn phí qua OpenRouter), 6 skill có script; báo cáo log 16:30 T2–T6 |
 
@@ -162,7 +163,7 @@ push code (talos-demo-app)
 **Giám sát**
 - Prometheus, Alertmanager, Grafana; cảnh báo về Telegram cho demo-app, Argo CD, Keycloak, Vault, Longhorn, ExternalSecret, control plane (apiserver restart, etcd chậm, IO cao), container gần chạm limit RAM, image có CVE CRITICAL.
 - Log mọi pod về VictoriaLogs.
-- 30/11–01/12 cắt khoảng 42.000 chuỗi Prometheus không rule hay dashboard nào dùng (apiserver, kubelet, Longhorn, Argo CD) để Prometheus nhẹ hơn và có thể chuyển về on-prem.
+- 30/11–01/12 cắt khoảng 42.000 chuỗi Prometheus không rule hay dashboard nào dùng (apiserver, kubelet, Longhorn, Argo CD) để Prometheus nhẹ hơn và có thể chuyển về on-prem. Kết quả 01/12: khoảng 72.000 chuỗi (trước khoảng 130.000), RAM 507Mi sau 33 phút chạy (trước 695Mi).
 - Ngoài cụm: watchdog trên host2, upstream-check.
 
 **Trợ lý AI vận hành (Hermes, từ 16/11, anh duyệt)**

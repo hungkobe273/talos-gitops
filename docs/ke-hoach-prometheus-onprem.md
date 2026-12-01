@@ -61,3 +61,12 @@ Tổng khoảng 42.000 chuỗi (khoảng 32 %). Giữ lại: `apiserver_request_
 Ước tính sau khi bỏ: khoảng 88.000 chuỗi, RAM khoảng 450–500Mi. Muốn xuống khoảng 400Mi thì phải bớt thêm cAdvisor (mỗi metric mạng khoảng 291 chuỗi) hoặc kube-state-metrics, nhưng các metric này dashboard có dùng.
 
 Cách làm: `kubeApiServer.serviceMonitor.metricRelabelings` và `kubelet.serviceMonitor.metricRelabelings` trong `platform/monitoring/values.yaml` (action `drop` theo `__name__`). Longhorn và Argo CD sửa ServiceMonitor ở app của chúng. Prometheus chỉ nạp lại cấu hình, không khởi động lại; chuỗi cũ hết khỏi head sau khoảng 2 giờ.
+
+## 5. Kết quả sau khi cắt (01/12)
+
+| | Trước (30/11) | Sau (01/12, Prometheus khởi động lại 14:59) |
+|---|---|---|
+| Chuỗi mỗi lần scrape | khoảng 130.000 | 71.807 (ước tính 88.000) |
+| RAM container `prometheus` | 695Mi | 467Mi lúc 6 phút, 507Mi lúc 33 phút (max 523Mi) |
+
+Chưa có số ổn định: cụm tắt trước lần nén head đầu (khoảng 2 giờ sau khởi động). Giữ request 704Mi; sau vài ngày lấy p95 7 ngày rồi hạ (dự kiến khoảng 600Mi). Từ 01/12 w3 thông lại qua wstunnel nên Prometheus ở lại w3; phương án chuyển về on-prem để dự phòng.
