@@ -163,6 +163,7 @@ Sáng hôm sau Longhorn không phải dựng lại bản sao. Lần chạy 13/11
 
 | Thời điểm | Sự cố | Xử lý và bài học |
 |---|---|---|
+| 23/11–01/12 | w3 (Google Cloud) mất KubeSpan, NotReady | Nguyên nhân: WireGuard từ mạng lab ra Internet không ổn định. Chi tiết, cách chứng minh, phương án: [bao-cao-su-co-w3.md](bao-cao-su-co-w3.md) |
 | 14/10 | Lệnh dry-run ở maintenance mode in config kèm secret | Reset cụm, tạo secret mới. Cấm lệnh này; xem Secret chỉ theo tên khoá. |
 | 15–16/10 | Thiếu RAM, Grafana thrash page cache, API gián đoạn | Giảm RAM CP, nâng limit Grafana, DB Grafana lên PVC. Gốc là HDD. |
 | 20/10 | RAM và IO không đủ cho 3 control plane | Tắt cp2, cp3, còn 1 control plane; nhận rủi ro mất API khi cp1 lỗi. |
