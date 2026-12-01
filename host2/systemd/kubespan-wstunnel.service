@@ -19,7 +19,9 @@ EnvironmentFile=/etc/default/kubespan-wstunnel
 DynamicUser=yes
 ExecStartPre=+/bin/sh -c 'iptables -t nat -C PREROUTING -i virbr-talos -s 10.10.10.0/24 ! -d 10.10.10.0/24 -p udp --dport 51820 -j DNAT --to-destination 10.10.10.1:51820 2>/dev/null || iptables -t nat -I PREROUTING 1 -i virbr-talos -s 10.10.10.0/24 ! -d 10.10.10.0/24 -p udp --dport 51820 -j DNAT --to-destination 10.10.10.1:51820'
 ExecStartPost=+-/usr/sbin/conntrack -D -p udp --dport 51820 --orig-src 10.10.10.0/24
-ExecStart=/usr/local/bin/wstunnel client --http-upgrade-path-prefix ${WST_SECRET} \
+# Retry: bb8 doubles the delay up to connection-retry-max-backoff/2 (default 5m -> 150 s, seen 01/12:
+# 1, 2, 4, 6, 13, 26, 51 s). 1m caps it at 30 s, so w3 is back <= 30 s after jenkins-1 boots (08:15).
+ExecStart=/usr/local/bin/wstunnel client --connection-retry-max-backoff 1m --http-upgrade-path-prefix ${WST_SECRET} \
   -L udp://10.10.10.1:51820:10.148.0.4:51820?timeout_sec=0 wss://34.142.205.108:443
 ExecStopPost=+-/sbin/iptables -t nat -D PREROUTING -i virbr-talos -s 10.10.10.0/24 ! -d 10.10.10.0/24 -p udp --dport 51820 -j DNAT --to-destination 10.10.10.1:51820
 ExecStopPost=+-/usr/sbin/conntrack -D -p udp --dport 51820 --orig-src 10.10.10.0/24
