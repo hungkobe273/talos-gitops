@@ -26,7 +26,7 @@
 #   pause-until     so epoch; truoc thoi diem do script bo qua moi kiem tra
 #   force-test      co file -> gui 1 tin thu roi xoa file
 #   simulate-fail   moi dong 1 ten kiem tra (internet, psi_io, vms, srv_disk, backup_age, api, nodes, paused,
-#                   prometheus, grafana_dash, alertmanager, pipeline) -> coi nhu loi, de thu ma khong dong vao cum
+#                   prometheus, grafana_dash, alertmanager, pipeline, w3_tunnel) -> coi nhu loi, de thu ma khong dong vao cum
 #
 # Khong bao gio dung `set -x`: token Telegram nam trong bien cuc bo cua tg_send.
 set -euo pipefail
@@ -205,6 +205,20 @@ chk_api() {
   local out
   out=$(kk get --raw /readyz 2>&1) || { echo "apiserver khong tra loi: $out"; return 1; }
   echo "/readyz $out"
+}
+
+# 01/12: KubeSpan toi w3 di qua wstunnel (host2 -> jenkins-1:443 -> w3), xem docs/bao-cao-su-co-w3.md.
+# Chi kiem trong gio w3 bat (lich GCP 08:15-17:15 T2-T6, chua 15 phut dau/cuoi).
+W3_HOURS="${WATCHDOG_W3_HOURS:-0830-1700}"
+chk_w3_tunnel() {
+  local hm dow st out
+  hm=$(date +%H%M); dow=$(date +%u)
+  if (( dow > 5 || 10#$hm < 10#${W3_HOURS%-*} || 10#$hm >= 10#${W3_HOURS#*-} )); then echo "ngoai gio w3"; return 0; fi
+  st=$(systemctl is-active kubespan-wstunnel 2>&1 || true)
+  [[ $st == active ]] || { echo "unit kubespan-wstunnel $st (w3 mat KubeSpan)"; return 1; }
+  out=$(kk get node w3 --no-headers 2>&1) || { echo "khong doc duoc node w3: $out"; return 1; }
+  [[ $(awk '{print $2}' <<<"$out") == Ready* ]] || { echo "w3 $(awk '{print $2}' <<<"$out"): tunnel qua jenkins-1 rot? (journalctl -u kubespan-wstunnel, jenkins-1 co bat?)"; return 1; }
+  echo "w3 Ready qua tunnel"
 }
 
 chk_nodes() {
@@ -402,6 +416,7 @@ run_check backup_age chk_backup_age || true
 # Moi kiem tra Kubernetes phu thuoc apiserver: API chet thi chi bao 1 tin, cac muc sau giu nguyen trang thai
 if run_check api chk_api; then
   run_check nodes chk_nodes || true
+  run_check w3_tunnel chk_w3_tunnel || true
   oos_reconcile apply || true
   run_check paused chk_paused || true
   run_check prometheus chk_prometheus || true
