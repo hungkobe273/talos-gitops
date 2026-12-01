@@ -94,3 +94,21 @@ resource "google_compute_firewall" "talos_w3_kubespan" {
     metadata = "INCLUDE_ALL_METADATA"
   }
 }
+
+# 01/12: KubeSpan to w3 over wss. host2 wstunnel client ->
+# jenkins-1:443 -> w3 10.148.0.4:51820 (docs/bao-cao-su-co-w3.md, plan B).
+resource "google_compute_firewall" "jenkins_wstunnel" {
+  deletion_policy = "DELETE"
+  direction       = "INGRESS"
+  disabled        = false
+  name            = "jenkins-wstunnel"
+  network         = local.network
+  priority        = 1000
+  project         = var.project
+  source_ranges   = var.office_cidrs
+  target_tags     = ["jenkins-wstunnel"]
+  allow {
+    ports    = ["443"]
+    protocol = "tcp"
+  }
+}

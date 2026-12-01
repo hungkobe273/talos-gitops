@@ -1,0 +1,20 @@
+# wstunnel server on jenkins-1 (01/12/2026, plan B of docs/bao-cao-su-co-w3.md).
+# Accepts wss on TCP 443 (firewall jenkins-wstunnel, office CIDRs only) and forwards UDP
+# only to w3's KubeSpan port on the GCP internal network. Self-signed TLS (wstunnel's built-in).
+# Secret path prefix in /etc/default/kubespan-wstunnel (WST_SECRET=..., same as host2, not in git).
+[Unit]
+Description=wstunnel server for KubeSpan to w3
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/default/kubespan-wstunnel
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+ExecStart=/usr/local/bin/wstunnel server --restrict-to 10.148.0.4:51820 \
+  --restrict-http-upgrade-path-prefix ${WST_SECRET} wss://0.0.0.0:443
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

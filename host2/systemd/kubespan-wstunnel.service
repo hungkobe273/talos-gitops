@@ -1,0 +1,30 @@
+# KubeSpan to w3 wrapped in HTTPS (01/12/2026, plan B of docs/bao-cao-su-co-w3.md).
+# Node -> w3 UDP 51820
+# is DNATed to this wstunnel client on 10.10.10.1:51820; it carries the datagrams over
+# wss://jenkins-1:443 (wstunnel server, infra/gcp/jenkins-1/), and jenkins-1 sends them to
+# w3 on the GCP internal network (10.148.0.4). Replies come back the same way; conntrack
+# rewrites their source to w3's external IP, so the nodes see no change.
+# Matches on port, not on w3's IP (it changes on every stop/start). Takes priority over
+# talos-kubespan-nat (DNATed packets are delivered locally, never reach POSTROUTING).
+# Undo: sudo systemctl disable --now kubespan-wstunnel (removes the DNAT, flushes conntrack).
+# Secret path prefix lives in /etc/default/kubespan-wstunnel (WST_SECRET=..., not in git).
+# Install: see docs/nhat-ky-thay-doi.md 01/12.
+[Unit]
+Description=KubeSpan UDP 51820 to w3 over wstunnel (HTTPS via jenkins-1)
+After=network-online.target libvirtd.service talos-kubespan-nat.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/default/kubespan-wstunnel
+DynamicUser=yes
+ExecStartPre=+/bin/sh -c 'iptables -t nat -C PREROUTING -i virbr-talos -s 10.10.10.0/24 ! -d 10.10.10.0/24 -p udp --dport 51820 -j DNAT --to-destination 10.10.10.1:51820 2>/dev/null || iptables -t nat -I PREROUTING 1 -i virbr-talos -s 10.10.10.0/24 ! -d 10.10.10.0/24 -p udp --dport 51820 -j DNAT --to-destination 10.10.10.1:51820'
+ExecStartPost=+-/usr/sbin/conntrack -D -p udp --dport 51820 --orig-src 10.10.10.0/24
+ExecStart=/usr/local/bin/wstunnel client --http-upgrade-path-prefix ${WST_SECRET} \
+  -L udp://10.10.10.1:51820:10.148.0.4:51820?timeout_sec=0 wss://34.142.205.108:443
+ExecStopPost=+-/sbin/iptables -t nat -D PREROUTING -i virbr-talos -s 10.10.10.0/24 ! -d 10.10.10.0/24 -p udp --dport 51820 -j DNAT --to-destination 10.10.10.1:51820
+ExecStopPost=+-/usr/sbin/conntrack -D -p udp --dport 51820 --orig-src 10.10.10.0/24
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

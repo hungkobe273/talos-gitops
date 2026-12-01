@@ -74,7 +74,7 @@ resource "google_compute_instance" "jenkins_1" {
   name              = "jenkins-1"
   project           = var.project
   resource_policies = [google_compute_resource_policy.jenkins_office_hours.self_link]
-  tags              = []
+  tags              = ["jenkins-wstunnel"] # 01/12: firewall jenkins-wstunnel
   zone              = var.zone
   boot_disk {
     auto_delete       = true
