@@ -1,215 +1,243 @@
-# Báo cáo hiện trạng cụm talos-kvm
+# Báo cáo tổng hợp cụm talos-kvm
 
-Người thực hiện: Hưng, Phúc. Cập nhật: 15/11/2026 (bản trước: 12/11).
+Người thực hiện: Phạm Ngọc Hưng (cùng Phúc). Cập nhật: 01/12/2026 (bản trước: 15/11).
 
-File này là báo cáo tổng hợp, cập nhật mỗi khi có thay đổi lớn. Chi tiết từng thay đổi theo ngày ở [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md); sơ đồ và thành phần ở [kien-truc.md](kien-truc.md); cách vào các giao diện ở [truy-cap.md](truy-cap.md).
+Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch vụ đang chạy. Chi tiết từng thay đổi theo ngày ở [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md); sơ đồ ở [kien-truc.md](kien-truc.md); cách vào các giao diện ở [truy-cap.md](truy-cap.md).
 
 ## Tóm tắt
 
-- Cụm Talos 1 control plane + 2 worker trên một máy KVM (kvm-host2), API qua VIP `10.10.10.100:6443`, thêm worker w3 trên Google Cloud nối bằng KubeSpan (chạy Prometheus, VictoriaLogs và các bộ điều khiển).
-- GitOps bằng Argo CD. Jenkins trên Google Cloud là deployer: quét bảo mật, build, ký image, rồi sửa tag trong repo này. Argo Rollouts triển khai blue-green có smoke test, phân tích tỉ lệ lỗi và quét ZAP.
-- **13/11 nâng phiên bản**:
-  - Talos v1.14.2 → **v1.14.6** cả 4 node, từng node một bằng script mới `talos-upgrade-node.sh`;
-  - Argo CD v3.5.7 → **v3.6.1**: hết 2 CVE CRITICAL;
-  - image-scan còn **0 image có CVE CRITICAL**.
-- **13/11 vá HA sau 2 sự cố lúc nâng** (demo-app ngừng 17 phút, Vault treo 18 phút):
-  - Kyverno chạy 2 bản, mỗi worker một;
-  - demo-app có PDB; descheduler rải lại pod theo topology;
-  - Longhorn tự xoá pod Vault khi volume bị tách bất thường.
-- **Từ 09/11 bỏ Harbor**: cụm kéo image thẳng từ GHCR, Kyverno chỉ cho chạy image có chữ ký của Jenkins. Secret của ứng dụng nằm ở Vault. Đăng nhập tập trung bằng Keycloak.
-- **Longhorn** (từ 06/11, 2 bản sao trên w1 và w2): Grafana và Vault chạy trên đó. Mất một worker thì Vault và Keycloak tự lên lại ở worker kia sau khoảng 3,5 phút, không thao tác tay.
-- **Backup** hằng ngày, mã hoá, lên Backblaze B2 và Google Cloud Storage:
-  - từ 13/11 gói backup có thêm mọi khoá Sealed Secrets và CA nội bộ;
-  - stop script không cho tắt cụm khi chưa có backup thành công trong 30 phút gần nhất;
-  - watchdog báo Telegram khi backup cũ hơn 26 giờ.
-- **Audit 10–12/11** (`TTS_QTDV/design/audit-10-11.md`): 13/11 đóng thêm các mục sau.
-  - SSH host2: chỉ nhận khoá, chặn từ mạng pod/node, tắt rpcbind.
-  - host2 hết quyền ghi GitHub. Nhánh `main` chặn force-push và xoá nhánh, bật secret scanning.
-  - 5 cảnh báo control plane.
-  - Bảng hạn credential.
-  - Tài liệu khôi phục thảm hoạ.
-- **Nút thắt lớn nhất vẫn là ổ HDD duy nhất.** Khởi động lạnh mất khoảng 8 phút, tính từ lúc libvirtd lên tới khi Grafana xanh (12/11: Vault +7:14, Grafana +7:57).
+- **Cụm Kubernetes** chạy Talos Linux v1.14.7, Kubernetes v1.37.2:
+  - on-prem: 1 control plane (cp1) và 2 worker (w1, w2), là các VM KVM trên kvm-host2;
+  - cloud: worker w3 trên Google Cloud, nối vào cụm bằng KubeSpan (WireGuard).
+- **27 ứng dụng** do Argo CD quản lý từ repo này (GitOps), tất cả Synced/Healthy lúc 13:14 ngày 01/12. 13 giao diện web dưới tên miền `*.talos.internal`, đăng nhập chung qua Keycloak.
+- **CI/CD:** Jenkins trên Google Cloud quét bảo mật, build, ký image, rồi sửa tag trong repo. Argo CD triển khai blue-green có smoke test, phân tích tỉ lệ lỗi và quét ZAP.
+- **Bảo mật:**
+  - Kyverno chỉ cho chạy image có chữ ký của Jenkins; quét image đang chạy hằng ngày, hiện **0 image có CVE CRITICAL**;
+  - secret ở Vault (tự unseal bằng GCP KMS) và Sealed Secrets, không có secret dạng rõ trong Git.
+- **Vận hành:**
+  - bật/tắt cụm theo giờ làm bằng script có kiểm tra;
+  - backup hằng ngày, mã hoá, lên Backblaze B2 và Google Cloud Storage;
+  - giám sát bằng Prometheus/Grafana/VictoriaLogs, cảnh báo về Telegram;
+  - trợ lý AI chỉ đọc (Hermes) trả lời trong group Telegram.
+- **Hạ tầng Google Cloud** quản lý bằng Terraform (`infra/gcp`), không sửa tay trên Console.
+- **Vấn đề đang mở:** từ 23/11, w3 gần như không nối được với cụm. 01/12 đã chứng minh nguyên nhân là WireGuard từ mạng lab ra Internet không ổn định, chi tiết ở [bao-cao-su-co-w3.md](bao-cao-su-co-w3.md). Hệ quả: Prometheus (ghim trên w3) không có metric, Argo CD chưa sync được.
+- **Giới hạn lớn nhất về phần cứng:** cả cụm dùng một ổ HDD. Khởi động lạnh mất khoảng 8 phút.
 
 ## 1. Mục tiêu
 
 Dựng và vận hành một cụm Kubernetes theo cách làm của môi trường production:
 
-- Triển khai bằng GitOps; code có pipeline CI/CD từ commit đến cụm, có kiểm tra bảo mật ở từng bước.
+- Triển khai bằng GitOps; code có pipeline CI/CD từ commit đến cụm, kiểm tra bảo mật ở từng bước.
 - Không để lộ secret trong Git; một nơi đăng nhập, phân quyền theo nhóm.
 - Có giám sát, cảnh báo, quy trình vận hành hằng ngày, backup ngoài máy và kế hoạch lùi đã diễn tập.
 
-## 2. Kiến trúc
+## 2. Hạ tầng
 
-Sơ đồ tổng thể, hạ tầng, luồng deploy và bảng thành phần: [kien-truc.md](kien-truc.md). Sáu sơ đồ đã vẽ lại theo 13/11.
+| Máy | Vai trò | Cấu hình | Ghi chú |
+|---|---|---|---|
+| kvm-host2 | Máy vật lý chạy VM | i7-6700, 16 GB RAM, 1 HDD | Ubuntu; HAProxy :443 cho truy cập từ LAN; chạy backup, watchdog, Hermes |
+| cp1 | Control plane | 2 vCPU, 4 GB | VIP API `10.10.10.100:6443` |
+| w1 | Worker | 2 vCPU, 4 GB | Longhorn bản sao 1 |
+| w2 | Worker | 2 vCPU, 4,5 GB | Longhorn bản sao 2; VictoriaLogs (từ 30/11) |
+| w3 | Worker trên Google Cloud | e2-standard-2, 8 GB, asia-southeast1 | Taint `cloud=gcp`; Prometheus, Argo CD controller, Velero...; bật 08:15–17:15 T2–T6 |
+| jenkins-1 | CI trên Google Cloud | VM 4 GB | Jenkins, SonarQube |
+| gitlab-1 | Git nội bộ trên Google Cloud | VM | GitLab (SSO qua SAML) |
 
-**Phần mềm**
-- Talos **v1.14.6** (từ 13/11), Kubernetes **v1.37.2** (từ 16/11), Flannel 0.28.10, KubePrism, VIP Layer 2, Longhorn 1.13.0, Argo CD **v3.6.1**.
-- Nâng Kubernetes 1.37.2 sáng 16/11 (7,5 phút, API gián đoạn ngắn). Flannel nay cấp cho pod MTU 1330 (KubeSpan 1380 trừ 50 byte VXLAN), nên gói từ pod sang w3 không vượt MTU. Pod đã restart theo đợt; instance-manager của Longhorn giữ MTU cũ tới lần khởi động lạnh sau (restart nó sẽ ngắt volume).
+- Mạng: VM on-prem dùng mạng NAT `10.10.10.0/24` trên host2. Truy cập từ LAN qua HAProxy trên host2, chứng chỉ do CA nội bộ `talos-internal-ca` cấp.
+- Phần mềm nền: Talos **v1.14.7** (27/11), Kubernetes **v1.37.2** (16/11), Flannel v0.28.11, KubePrism, VIP Layer 2, Longhorn 1.13.0.
+- Google Cloud qua Terraform (`infra/gcp`, state ở bucket GCS): VM w3, jenkins-1, gitlab-1; firewall; IP tĩnh; khoá KMS của Vault; 3 bucket (Velero, backup ngoài máy, Terraform state); lịch tắt bật VM; Cloud SQL thử cho Keycloak. Credit Free Trial hết 22/01/2027.
 
-**Máy**
-- cp1 2 vCPU/4 GB và w1 2 vCPU/4 GB (12/11 chuyển 512 MiB từ w1 sang cp1, [de-xuat-ram-cp1.md](luu-tru/de-xuat-ram-cp1.md)); w2 2 vCPU/4,5 GB.
-- Mạng NAT `10.10.10.0/24` trên kvm-host2 (i7-6700, 16 GB RAM, 1 HDD).
-- w3 là VM GCP e2-standard-2 8 GB ở asia-southeast1, bật 08:15–17:15 T2–T6 (từ 16/11 T2/T4 không tắt sớm).
-- Request RAM sau khi cân lại pod 13/11: w1 67 %, w2 78 %, w3 38 %.
+## 3. Dịch vụ đã triển khai
 
-**Truy cập:** từ LAN qua HAProxy :443 trên host2, tên miền `*.talos.internal`, chứng chỉ từ CA nội bộ.
+**Ứng dụng do Argo CD quản lý** (27 app, nguồn là thư mục `argocd-apps/` và `platform/` của repo này):
 
-**Luồng đưa code lên production:** push → Jenkins (gitleaks, test, govulncheck, gosec, SonarQube, build amd64 + arm64, Trivy, SBOM, cosign) → sửa `newTag` trong repo này → Argo CD → blue-green có kiểm tra. Từ 13/11 Jenkins dọn cache build sau mỗi lần chạy, để VM 4 GiB không đầy đĩa.
+| Nhóm | Dịch vụ | Phiên bản | Chức năng | Chạy ở |
+|---|---|---|---|---|
+| GitOps, triển khai | Argo CD | v3.6.2 | Đồng bộ cụm theo repo; app `root` quản lý các app còn lại | on-prem + w3 |
+| | Argo Rollouts | v1.10.1 | Blue-green cho demo-app: bản preview, smoke test, phân tích tỉ lệ lỗi, quét ZAP rồi mới chuyển traffic | w3 |
+| Ứng dụng mẫu | demo-app | build từ repo `talos-demo-app` | Ứng dụng Go đi qua toàn bộ pipeline; có PDB, 2 bản | on-prem |
+| Mạng, chứng chỉ | Traefik | v3.7.18 | Ingress cho 13 giao diện web | on-prem |
+| | cert-manager (+ issuers) | v1.21.3 | Cấp chứng chỉ từ CA nội bộ | on-prem |
+| Đăng nhập | Keycloak | 26.8.2 (image tự build) | SSO: OIDC, SAML; nhóm `talos-admins`, `talos-viewers`; DB trên Supabase | on-prem |
+| | oauth2-proxy | v7.15.6 | Chắn đăng nhập cho Prometheus, Alertmanager, VictoriaLogs | on-prem |
+| Secret | Vault | 2.2.2 | Kho secret ứng dụng (KV v2), tự unseal bằng GCP KMS, audit log, dữ liệu trên Longhorn | on-prem |
+| | External Secrets | v2.14.0 | Đưa secret từ Vault vào pod | on-prem |
+| | Sealed Secrets | | Secret hạ tầng trong Git ở dạng mã hoá | w3 |
+| Chính sách | Kyverno | v1.19.2 | Chỉ nhận image demo-app ký bằng khoá Jenkins; 2 bản | on-prem |
+| | admission-policies | | ValidatingAdmissionPolicy: bắt buộc khai báo request RAM | |
+| Lưu trữ | Longhorn | v1.13.0 | Volume 2 bản sao trên w1, w2 (Vault, Grafana) | on-prem |
+| | local-path | | Volume trên đĩa một node (Prometheus, VictoriaLogs) | |
+| | snapshot-crds | v8.6.0 | CRD VolumeSnapshot cho CSI của Longhorn (30/11, bỏ log lỗi lặp) | |
+| Giám sát | kube-prometheus-stack (app `monitoring`) | Prometheus v3.15.0, Alertmanager v0.34.1, operator v0.94.1 | Metric, cảnh báo về Telegram, Grafana (dữ liệu trên Longhorn) | Prometheus trên w3, Grafana on-prem |
+| | VictoriaLogs | v1.53.0 | Lưu log mọi pod; từ 30/11 trên w2 | w2 |
+| | OpenTelemetry Collector | 0.162.0 | Thu log pod gửi về VictoriaLogs | mọi node |
+| | metrics-server | v0.9.0 | `kubectl top`, metric cho Longhorn (30/11) | on-prem |
+| Vận hành | Velero | v1.18.4 | Backup object Kubernetes hằng ngày lên GCS | w3 |
+| | descheduler, descheduler-w3 | v0.37.0 | Rải lại pod theo topology; đưa pod ưu tiên w3 về lại w3 | |
+| | image-scan | Trivy | CronJob 09:45 T2–T6 quét mọi image đang chạy, báo CVE CRITICAL | w3 |
+| | Headlamp | v0.45.0 | Giao diện xem cụm, SSO | on-prem |
+| | gcp-tools | | Proxy từ cụm tới Jenkins, GitLab, SonarQube trên Google Cloud | on-prem |
+| | hermes | | ServiceAccount chỉ đọc cho trợ lý AI | |
 
-## 3. Bảo mật
+**Giao diện web** (từ LAN, qua HAProxy): `argocd`, `grafana`, `prometheus`, `alertmanager`, `logs`, `keycloak`, `vault`, `headlamp`, `demo`, `demo-preview`, `jenkins`, `gitlab`, `sonarqube` (đều `.talos.internal`).
+
+**Dịch vụ trên host2** (systemd, mã nguồn trong `host2/`):
+
+| Dịch vụ | Chức năng |
+|---|---|
+| `talos-cluster-stop.sh`, `talos-cluster-resume.service` | Tắt cụm có backup và tách volume sạch; sáng tự trả các app về số bản cũ |
+| `talos-backup` (16:45) | Snapshot etcd, dump DB Keycloak, snapshot Vault, khoá Sealed Secrets, CA; mã hoá GPG, đẩy lên B2 và GCS |
+| `talos-watchdog` (3 phút) | Kiểm Internet, IO, VM, API, node, Prometheus, tuổi backup; gắn taint `out-of-service` khi worker chết; báo Telegram |
+| `talos-upstream-check` (09:00) | Báo khi Longhorn hoặc Talos có bản mới |
+| `talos-kubespan-nat` | NAT cổng ngẫu nhiên cho KubeSpan ra Internet |
+| `talos-upgrade-node.sh` | Nâng Talos từng node có kiểm trước, kiểm sau |
+| Hermes Agent + gateway Telegram | Trợ lý AI chỉ đọc (model miễn phí qua OpenRouter), 6 skill có script; báo cáo log 16:30 T2–T6 |
+
+## 4. CI/CD
+
+```
+push code (talos-demo-app)
+  -> Jenkins: gitleaks, test, govulncheck, gosec, SonarQube (có coverage),
+     build amd64 + arm64, Trivy quét đúng digest, SBOM CycloneDX, ký cosign
+  -> sửa newTag trong repo này
+  -> Argo CD đồng bộ -> Argo Rollouts: preview, smoke test, phân tích lỗi, ZAP
+  -> chuyển traffic
+```
+
+- 27/10 anh chọn Jenkins làm nơi duy nhất được deploy; GitHub Actions, GitLab chỉ build.
+- Mỗi cổng đã thử chặn bằng commit hoặc image lỗi cố ý.
+- Từ 09/11 bỏ Harbor, cụm kéo image thẳng từ GHCR.
+- Image Keycloak tự build bằng GitHub Actions (có Trivy).
+
+## 5. Bảo mật
 
 **Chuỗi cung ứng**
-
-- **Pipeline Jenkins:**
-  - gitleaks quét toàn bộ lịch sử Git; govulncheck; gosec từ mức medium; quality gate SonarQube có coverage;
-  - Trivy quét đúng digest đã đẩy (cả amd64 và arm64); SBOM CycloneDX; ký cosign.
-  - Mỗi cổng đã thử chặn bằng commit hoặc image lỗi cố ý.
-- **Kyverno 1.19.2:** chỉ nhận image demo-app ký bằng khoá Jenkins trên GHCR. Từ 13/11 chạy 2 bản, có PDB, nên drain một worker không chặn việc tạo pod.
-- **ZAP baseline** quét bản preview trước khi chuyển traffic.
-- **Quét image đang chạy** hằng ngày (Trivy). 13/11 còn 0 image có CVE CRITICAL:
-  - nâng Argo CD 3.6.1;
-  - bỏ qua có hạn tới 30/11 ba mã đã có bản vá nhưng chờ bản nâng (Longhorn 2, flannel 1).
+- Kyverno chỉ nhận image ký bằng khoá Jenkins; 2 bản, có PDB.
+- ZAP baseline quét bản preview trước khi chuyển traffic.
+- Quét image đang chạy hằng ngày: 27/11 còn **0 CVE CRITICAL**. Còn bỏ qua có hạn: 2 mục Longhorn (tới 31/12, chờ Longhorn 1.13.1) và 4 mục nginx (tới 11/12). Mục brotli của flannel đã xoá nhờ nâng Talos 1.14.7.
 
 **Secret**
-
-- Secret hạ tầng trong Git chỉ ở dạng SealedSecret. Từ 13/11 mỗi lần backup đều xuất mọi khoá giải mã Sealed Secrets, nên khoá tự xoay vẫn có trong backup.
-- Biến môi trường của ứng dụng nằm ở Vault (KV v2), External Secrets đưa vào pod. Vault tự unseal bằng GCP KMS, có audit log.
-- File nhạy cảm của cụm chỉ nằm trên host2 trong thư mục quyền 700, không commit, không in ra màn hình hay chat.
-- **Grafana và deploy key** (12/11):
-  - service account của Grafana không còn đọc được Secret;
-  - deploy key ghi cũ đã xoá.
-- **Credential có hạn** (13/11):
-  - lập bảng [han-credential.md](han-credential.md); PAT đọc của Jenkins đã gia hạn tới 11/02/2027;
-  - sớm nhất trong bảng là PAT `ghcr-pull`, hết hạn 13/01/2027.
-- **Repo public:** 13/11 nhánh `main` bật chặn force-push và xoá nhánh, cùng secret scanning. 15/11 đã bỏ IP LAN văn phòng khỏi tài liệu và patch Talos. Còn một chỗ trong values của Traefik, sẽ đổi 16/11.
+- Secret hạ tầng chỉ ở dạng SealedSecret; mỗi lần backup có mọi khoá giải mã.
+- Biến môi trường ứng dụng ở Vault, External Secrets đưa vào pod.
+- File nhạy cảm của cụm (talosconfig, kubeconfig, machine config) chỉ nằm trên host2 quyền 700.
+- Bảng hạn credential: [han-credential.md](han-credential.md). Sớm nhất là PAT `ghcr-pull` 13/01/2027.
 
 **Đăng nhập và phân quyền**
+- Keycloak realm `talos`:
+  - OIDC: Grafana, Argo CD, Headlamp, Vault;
+  - SAML: Jenkins, GitLab, SonarQube;
+  - oauth2-proxy: Prometheus, Alertmanager, VictoriaLogs.
+  - 17/11 tắt "Full scope allowed" ở 8 client: token chỉ mang quyền cần thiết.
+- Mỗi công cụ giữ một tài khoản dự phòng khi Keycloak hỏng.
+- Pod Security Admission mức restricted cho `demo`, `headlamp`, `kyverno`.
+- host2: SSH chỉ nhận khoá, cấm root, chặn đăng nhập từ mạng VM/pod; tắt rpcbind; không có quyền ghi GitHub.
+- Repo public: nhánh `main` chặn force-push và xoá nhánh, bật secret scanning; đã bỏ IP LAN công ty khỏi tài liệu và cấu hình.
+- Hermes chỉ đọc: RBAC không đọc được Secret, không exec; hook chặn cài gói (pip, apt, sudo...).
 
-- **Keycloak** (realm `talos`) là nơi đăng nhập chung:
-  - qua OIDC: Grafana, Argo CD, Headlamp, Vault;
-  - qua SAML: Jenkins, GitLab, SonarQube;
-  - qua oauth2-proxy: Prometheus, Alertmanager và vmui VictoriaLogs.
-  - Nhóm `talos-admins` có quyền quản trị, `talos-viewers` chỉ xem. Mỗi công cụ giữ một tài khoản dự phòng khi Keycloak hỏng.
-- HAProxy chỉ nhận kết nối từ các IP được phép trong LAN. Pod Security Admission mức restricted cho `demo`, `headlamp`, `kyverno`.
-- **host2** (13/11):
-  - SSH chỉ nhận khoá, cấm root;
-  - mạng VM và mạng pod không đăng nhập được vào host2;
-  - rpcbind đã tắt; mật khẩu đã đổi;
-  - host2 không còn quyền ghi GitHub.
-- **Còn hở:**
-  - sudo không mật khẩu trên host2 (chờ anh duyệt);
-  - NetworkPolicy chưa có hiệu lực vì Flannel chưa bật bộ thực thi;
-  - hai PAT push lên GHCR có scope `repo`, rộng hơn mức cần (chỉ cần `write:packages`).
+**Còn hở**
+- sudo không mật khẩu trên host2.
+- NetworkPolicy chưa có hiệu lực (Flannel chưa bật bộ thực thi).
+- 2 PAT push GHCR có scope rộng hơn cần.
 
-## 4. Vận hành hằng ngày và backup
+## 6. Vận hành, backup, giám sát
 
-Host2 bị tắt cuối ngày (khoảng 17:00; từ 16/11 T2/T4 cũng làm cả ngày), nên cụm được bật/tắt có kiểm soát.
-
-**Buổi sáng**: bật host2, VM tự bật, `talos-cluster-resume.service` trả các app về số bản cũ. Kiểm tra node, Argo CD, Vault đã unseal, ExternalSecret, demo-app. Watchdog tự kích External Secrets khi Vault lên muộn.
-
-**Cuối ngày**: `~/bin/talos-cluster-stop.sh` (từ 10/11):
-1. Backup nếu 30 phút gần nhất chưa có lần thành công. Backup lỗi thì dừng, không tắt (từ 12/11).
-2. Tạm dừng Argo CD cho app có volume Longhorn, thu Grafana và Vault về 0 để Longhorn tách volume sạch.
-3. Tắt w3 trên GCP (từ 13/11, nếu trước 17:15), rồi cp1, rồi w1, w2.
-
-Sáng hôm sau Longhorn không phải dựng lại bản sao. Lần chạy 13/11: backup 16:39 thành công, 3 volume `detached`, mọi VM tắt trong 2 phút.
-
-**Nâng Talos** (từ 13/11): `host2/bin/talos-upgrade-node.sh <ip> <version>`.
-- Chạy không có `--yes` thì chỉ in kế hoạch và kiểm trước; thêm `--yes` mới nâng.
-- Script tự làm:
-  - đọc schematic đang chạy trên node để giữ extension;
-  - kiểm Longhorn còn bản sao ở node khác;
-  - chụp etcd trước khi nâng cp1;
-  - gỡ pod CSI đang chặn drain;
-  - chờ cụm ổn định mới thoát.
-- Thứ tự đã dùng: w2, w1, w3, cp1. Bảo trì xong thì `rollout restart` các pod ưu tiên w3 để chúng về lại w3.
+**Hằng ngày**
+- Sáng: bật host2, đăng nhập portal công ty (cần để có Internet và đồng bộ giờ), VM tự bật, `talos-cluster-resume` trả app về số bản cũ.
+- Cuối ngày: `~/bin/talos-cluster-stop.sh`
+  1. backup nếu chưa có lần thành công trong 30 phút gần nhất, lỗi thì không tắt;
+  2. thu Grafana, Vault về 0 để Longhorn tách volume sạch;
+  3. tắt w3, rồi cp1, w1, w2.
 
 **Backup**
 
 | Hạng mục | Chi tiết | Trạng thái |
 |---|---|---|
-| Lịch | systemd 16:45 trên host2, và stop script khi tắt cụm. Từ 12/11 timer 16:45 tự bỏ qua khi cụm đã tắt, không báo lỗi giả | Lần gần nhất 13/11 16:39 đủ các bước, 71 file, lên cả B2 và GCS |
-| Nội dung | snapshot etcd, dump DB Keycloak (Supabase), snapshot Vault; từ 13/11 thêm mọi khoá Sealed Secrets và CA `talos-internal-ca` | OK |
-| Ngoài máy | gói mã hoá GPG đẩy lên Backblaze B2 và Google Cloud Storage | OK |
-| Object Kubernetes | Velero 09:30 T2–T6 lên bucket GCS riêng, giữ 30 ngày | Diễn tập khôi phục toàn cụm lên GCP 05/11: RTO khoảng 51–54 phút, RPO 6–7 phút |
-| Cảnh báo | Telegram khi một bước lỗi; từ 12/11 watchdog báo khi backup thành công gần nhất cũ hơn 26 giờ | Đã thử |
-| Khôi phục Vault | snapshot vào Vault mới cùng KMS key | Diễn tập 29/10 và 10/11 (trên Longhorn): 59 giây từ snapshot tới đọc được secret |
-| Khôi phục etcd | `talosctl bootstrap --recover-from`, quy trình ở [khoi-phuc-tham-hoa.md](khoi-phuc-tham-hoa.md) (13/11) | Chưa diễn tập |
+| Nội dung | snapshot etcd, dump DB Keycloak, snapshot Vault, khoá Sealed Secrets, CA nội bộ | Gần nhất OK 30/11 16:45 |
+| Ngoài máy | gói mã hoá GPG lên Backblaze B2 và GCS | OK |
+| Object Kubernetes | Velero 09:30 T2–T6 lên GCS, giữ 30 ngày | Diễn tập khôi phục toàn cụm lên GCP 05/11: RTO khoảng 51–54 phút, RPO 6–7 phút |
+| Khôi phục Vault | snapshot vào Vault mới cùng khoá KMS | Diễn tập 29/10, 10/11: 59 giây |
+| Khôi phục etcd | quy trình ở [khoi-phuc-tham-hoa.md](khoi-phuc-tham-hoa.md) | Chưa diễn tập |
+| Cảnh báo | Telegram khi một bước lỗi; watchdog báo khi backup cũ hơn 26 giờ | Đã thử |
 
 **Giám sát**
-- **Prometheus, Alertmanager, Grafana**, cảnh báo về Telegram cho:
-  - demo-app, Argo CD, Keycloak, ExternalSecret;
-  - Vault (`VaultSealed`, `VaultDown`, `VaultNotReady`);
-  - Longhorn (volume faulted/degraded), image có CVE CRITICAL.
-- **Thêm 13/11:**
-  - 5 cảnh báo control plane: apiserver restart, API mất ngắn, etcd chậm, IO cao;
-  - `ContainerMemoryNearLimit`: RSS vượt 90 % limit RAM trong 10 phút.
-- **Log** mọi pod về VictoriaLogs.
-- **Ngoài cụm:**
-  - watchdog trên host2 chạy 3 phút một lần, kiểm Internet, IO, VM, API, node, Prometheus, Alertmanager, tuổi backup, quyền xem dashboard Grafana;
-  - từ 13/11, 09:00 T2–T6 `talos-upstream-check` báo khi Longhorn hoặc Talos có bản mới.
+- Prometheus, Alertmanager, Grafana; cảnh báo về Telegram cho demo-app, Argo CD, Keycloak, Vault, Longhorn, ExternalSecret, control plane (apiserver restart, etcd chậm, IO cao), container gần chạm limit RAM, image có CVE CRITICAL.
+- Log mọi pod về VictoriaLogs.
+- 30/11–01/12 cắt khoảng 42.000 chuỗi Prometheus không rule hay dashboard nào dùng (apiserver, kubelet, Longhorn, Argo CD) để Prometheus nhẹ hơn và có thể chuyển về on-prem.
+- Ngoài cụm: watchdog trên host2, upstream-check.
 
-**Diễn tập đã làm**:
+**Trợ lý AI vận hành (Hermes, từ 16/11, anh duyệt)**
+- Chạy trên host2 bằng user riêng `hermes`, model miễn phí qua OpenRouter, chỉ đọc.
+- 6 skill, mỗi skill là một script cố định để model chỉ chọn và tóm tắt, không tự viết lệnh:
+  - `talos-cluster-health`: tình trạng cụm;
+  - `k8s-pod-triage`: chẩn đoán pod lỗi;
+  - `k8s-manifest-check`: kiểm YAML theo schema của cụm và chính sách;
+  - `talos-backup-check`: tuổi và kết quả backup;
+  - `talos-upgrade-check`: kiểm trước và sau khi nâng một node;
+  - `talos-log-report`: báo cáo log hằng ngày, gửi 16:30 vào group Telegram.
+- Từ 27/11 trả lời trong group Telegram "Hermes Management".
+- Đã qua một lượt review độc lập (20/11), các lỗi tìm được đã sửa.
+
+**Diễn tập đã làm**
 - Tắt có kế hoạch 1 worker (22/10).
 - Lùi DB Keycloak (27/10).
 - Khôi phục toàn cụm lên GCP (05/11).
-- Rút điện w1 nhiều lần (06/11, 10/11). Lần 10/11, khi Vault đã ở trên Longhorn:
-  - watchdog gắn taint `out-of-service` sau 1:55;
-  - Vault Ready +3:34, Keycloak Ready +3:46, demo-app luôn còn pod chạy;
-  - bật lại w1 thì 3 volume `healthy` sau 4:26.
-- Nâng Talos lần lượt cả 4 node (13/11), mỗi node một lần khởi động lại có kế hoạch.
+- Rút điện w1 nhiều lần (06/11, 10/11): Vault, Keycloak tự lên ở worker kia sau khoảng 3,5 phút.
+- Nâng Talos lần lượt cả 4 node (13/11, 27/11); nâng Kubernetes (16/11).
 
-## 5. Sự cố đã gặp và bài học
+## 7. Dòng thời gian công việc
 
-| Thời điểm | Sự cố | Xử lý và bài học |
+| Giai đoạn | Việc chính |
+|---|---|
+| 09–20/10 | Dựng cụm Talos trên KVM (lúc đầu 3 control plane, 20/10 giảm còn 1 vì RAM và IO). Argo CD, Traefik, cert-manager, kube-prometheus-stack, VictoriaLogs. Sự cố lộ secret 14/10: reset cụm, tạo secret mới |
+| 21–31/10 | Keycloak SSO cho mọi công cụ; Vault + External Secrets; Sealed Secrets. Jenkins, GitLab, SonarQube trên GCP; pipeline đầy đủ cổng bảo mật, ký image, Kyverno. Argo Rollouts blue-green. Backup ngoài máy B2 + GCS. 30/10 thêm w3 trên GCP qua KubeSpan |
+| 01–09/11 | Velero; diễn tập khôi phục toàn cụm lên GCP (05/11). Longhorn 2 bản sao, Grafana sang Longhorn. Terraform hoá toàn bộ GCP (06/11). Bỏ Harbor, kéo image từ GHCR (09/11) |
+| 10–15/11 | Vault sang Longhorn; script tắt/bật cụm có kiểm tra; watchdog. Audit bảo mật 10–12/11 và đóng các mục chính (SSH, quyền GitHub, credential, cảnh báo control plane, khôi phục thảm hoạ). Nâng Talos v1.14.6, Argo CD v3.6.1; vá HA sau 2 sự cố lúc nâng |
+| 16–22/11 | Nâng Kubernetes 1.37.2, Keycloak 26.8.2, Traefik 3.7.18, Vault 2.2.2. Thu hẹp scope token Keycloak. Hermes Agent: đề xuất, cài, 5 skill, review độc lập. descheduler-w3 |
+| 23–27/11 | Nâng Argo CD 3.6.2. Sự cố w3 (KubeSpan) bắt đầu 23/11. Talos v1.14.7 cả 4 node, hết CVE brotli của flannel. Hermes qua Telegram |
+| 30/11 | Bộ lọc endpoint KubeSpan trên w3. VictoriaLogs về w2. metrics-server. CRD VolumeSnapshot. Skill báo cáo log hằng ngày. Bắt đầu cắt chuỗi Prometheus |
+| 01/12 | Argo CD bỏ thêm chuỗi metric. Tìm ra nguyên nhân sự cố w3: WireGuard từ mạng lab ra Internet không ổn định ([bao-cao-su-co-w3.md](bao-cao-su-co-w3.md)) |
+
+## 8. Sự cố đã gặp và cách xử lý
+
+| Thời điểm | Sự cố | Xử lý |
 |---|---|---|
-| 23/11–01/12 | w3 (Google Cloud) mất KubeSpan, NotReady | Nguyên nhân: WireGuard từ mạng lab ra Internet không ổn định. Chi tiết, cách chứng minh, phương án: [bao-cao-su-co-w3.md](bao-cao-su-co-w3.md) |
-| 14/10 | Lệnh dry-run ở maintenance mode in config kèm secret | Reset cụm, tạo secret mới. Cấm lệnh này; xem Secret chỉ theo tên khoá. |
-| 15–16/10 | Thiếu RAM, Grafana thrash page cache, API gián đoạn | Giảm RAM CP, nâng limit Grafana, DB Grafana lên PVC. Gốc là HDD. |
-| 20/10 | RAM và IO không đủ cho 3 control plane | Tắt cp2, cp3, còn 1 control plane; nhận rủi ro mất API khi cp1 lỗi. |
-| 28/10 sáng | Host2 mất Internet: Vault không unseal, Argo CD không đọc được Git | Đăng nhập lại portal thì tự hồi phục. Thêm cảnh báo `VaultNotReady`. |
-| 29–30/10 | Khởi động lạnh 25–50 phút: một worker nhận gần hết pod, OOM-kill, Keycloak bị kill | Request RAM theo p95 thực tế, PriorityClass, chuyển Prometheus và bộ điều khiển lên w3. |
-| 03/11 sáng | Tunnel SSH tới Jenkins/GitLab treo; khởi động lạnh chậm do drain dồn pod | `ConnectTimeout` cho tunnel; tắt không drain, control plane trước. |
-| 06/11, 10/11, 12/11 | kube-apiserver trên cp1 bị kubelet kill (etcd chậm vì IO), API mất 15 giây tới khoảng 1 phút, controller-manager và scheduler restart theo. Lần 12/11 xảy ra lúc Argo CD áp cert-manager | Chuyển RAM sang cp1 (12/11) để có thêm page cache; 13/11 thêm 5 cảnh báo control plane, giảm ghi etcd (lease argo-rollouts dài hơn, descheduler 30 phút một lần). Gốc vẫn là HDD dùng chung. |
-| 06/11 | Rút điện w1: Keycloak chờ 20 phút vì pod velero node-agent kẹt Terminating chiếm chỗ | Watchdog gắn taint `out-of-service` cho worker chết; bỏ node-agent của Velero (10/11). |
-| 10/11 | Cả ngày không có backup: cụm tắt trước 16:45 mà không backup tay, timer 16:45 lỗi vì cụm đã tắt | Stop script tự backup trước khi tắt, timer bỏ qua khi cụm tắt, watchdog báo tuổi backup (12/11). |
-| 12/11 | Sau khi Grafana khởi động lại, 1 dashboard mất quyền Viewer (provisioning bị huỷ giữa chừng; đã gặp 06/11) | Gán lại quyền trên UI; watchdog báo khi số dashboard người xem thấy lệch với số khai báo. |
-| 13/11 10:45 | jenkins-1 (4 GiB) treo khi build: đổi bản Go làm mất cache, govulncheck và gosec biên dịch lại, chiếm khoảng 3 GiB | Cài sẵn công cụ vào volume theo phiên bản, giới hạn RAM container test 2,5 GB, dọn cache build sau mỗi lần; đĩa 84 % → 64 %. |
-| 13/11 12:21 | Nâng Argo CD 3.6.1: hook `redis-secret-init` limit 64Mi không chứa nổi binary mới, kẹt 40 phút | Nâng limit lên 256Mi, xoá job, chạy lại thành công. Rà mọi limit RAM nhỏ (không thấy chỗ khác sát ngưỡng), thêm cảnh báo `ContainerMemoryNearLimit`. |
-| 13/11 14:18–14:35 | Nâng Talos w1: cả 2 pod demo-app và Kyverno (1 bản, policy chặn khi Kyverno lỗi) cùng nằm trên w1; drain đuổi hết, không tạo được pod mới, demo-app ngừng 17 phút | PDB cho demo-app, Kyverno 2 bản mỗi worker một, descheduler rải lại pod theo topology. Thử drain dry-run sau đó: chỉ còn chặn đúng chỗ mong muốn. |
-| 13/11 15:53–16:11 | Nâng Talos cp1: instance-manager Longhorn trên w2 bị tạo lại, engine volume Vault chết, ext4 trong pod báo I/O error, Vault treo 18 phút | Xoá pod vault-0 thì lên lại, dữ liệu nguyên. Longhorn nay tự xoá pod StatefulSet khi volume bị tách bất thường. Cảnh báo `VaultDown`, `VaultNotReady` đã gửi Telegram đúng lúc nhưng không ai xem: từ nay lúc bảo trì phải mở Telegram. |
+| 14/10 | Lệnh dry-run ở maintenance mode in config kèm secret | Reset cụm, tạo secret mới. Cấm lệnh này; xem Secret chỉ theo tên khoá |
+| 15–16/10 | Thiếu RAM, Grafana thrash page cache, API gián đoạn | Giảm RAM control plane, nâng limit Grafana, DB Grafana lên PVC |
+| 20/10 | RAM và IO không đủ cho 3 control plane | Còn 1 control plane; chấp nhận rủi ro mất API khi cp1 lỗi |
+| 28/10 | Host2 mất Internet: Vault không unseal, Argo CD không đọc được Git | Đăng nhập lại portal; thêm cảnh báo `VaultNotReady` |
+| 29–30/10 | Khởi động lạnh 25–50 phút, OOM-kill | Request RAM theo p95 thực tế, PriorityClass, chuyển Prometheus và bộ điều khiển lên w3 |
+| 06/11, 10/11, 12/11 | kube-apiserver bị kill vì etcd chậm (IO của HDD) | Thêm RAM cho cp1, giảm ghi etcd, 5 cảnh báo control plane. Gốc vẫn là HDD |
+| 06/11 | Rút điện w1: Keycloak chờ 20 phút vì pod kẹt Terminating | Watchdog gắn taint `out-of-service` cho worker chết |
+| 10/11 | Cả ngày không có backup | Stop script tự backup trước khi tắt; watchdog báo tuổi backup |
+| 13/11 | jenkins-1 treo khi build (hết RAM) | Cài sẵn công cụ, giới hạn RAM container test, dọn cache sau mỗi build |
+| 13/11 | Nâng Argo CD: hook kẹt 40 phút vì limit RAM nhỏ | Nâng limit; thêm cảnh báo `ContainerMemoryNearLimit` |
+| 13/11 | Nâng Talos w1: demo-app ngừng 17 phút | PDB cho demo-app, Kyverno 2 bản, descheduler |
+| 13/11 | Nâng Talos cp1: Vault treo 18 phút (engine volume Longhorn chết) | Longhorn tự xoá pod StatefulSet khi volume tách bất thường; mở Telegram khi bảo trì |
+| 23/11 | host2 không tắt cuối tuần (khả năng mất điện), đồng hồ mất giờ | Đồng bộ lại giờ; kiểm giờ là bước đầu mỗi sáng |
+| 23/11–nay | w3 mất KubeSpan, NotReady | Nguyên nhân: WireGuard từ mạng lab ra Internet không ổn định. Chi tiết: [bao-cao-su-co-w3.md](bao-cao-su-co-w3.md) |
 
-## 6. Giới hạn hiện tại
+## 9. Giới hạn hiện tại
 
-- **Một ổ HDD cho cả cụm.** Lúc bình thường cp1 chờ đĩa khoảng 20% thời gian; khi khởi động lạnh hoặc rollout lớn thì etcd chậm và apiserver có thể bị kill. Đây là giới hạn chính về độ ổn định.
-- **Một control plane.** Mất cp1 là mất API cho tới khi bật lại; etcd chỉ có 1 member.
-- **Một máy vật lý.** Không chống được lỗi host hay ổ đĩa (ổ đã chạy khoảng 59.500 giờ); backup đã có bản ngoài máy.
-- **Phụ thuộc Internet qua captive portal.** Mất mạng thì Vault không unseal, Keycloak không vào DB (Supabase), Argo CD không đọc Git, không gửi được Telegram.
-- **Prometheus và VictoriaLogs ghim w3** (dữ liệu trên đĩa GCP): w3 tắt thì không có metric, log và cảnh báo trong cụm; watchdog ngoài cụm vẫn chạy.
-- **Bảo trì làm xáo vị trí pod.** Sau khi drain, pod ưu tiên w3 dồn về w1/w2 (request RAM lên 98 %) cho tới khi `rollout restart`. Instance-manager Longhorn bị tạo lại có thể làm chết volume đang gắn, như sự cố Vault 13/11.
-- **Log dịch vụ Talos (etcd, kubelet) chỉ nằm trong RAM của node**, giữ khoảng 45 phút; audit log apiserver giữ khoảng 1 ngày.
-- **sudo không mật khẩu** trên host2; thu hẹp sau, cần anh duyệt.
-- **Hạn cần nhớ:**
-  - danh sách bỏ qua CVE của image-scan hết hạn 30/11: quét 17/11 xác nhận flannel v0.28.10 vẫn còn mã brotli, chưa có Longhorn 1.13.1; các gói không được nạp lúc chạy. Kế hoạch: nâng khi có bản vá, nếu tới 27/11 chưa có thì gia hạn tới 31/12 ([ke-hoach-cve-30-11.md](luu-tru/ke-hoach-cve-30-11.md));
-  - PAT `ghcr-pull` hết hạn 13/01/2027;
-  - GCP Free Trial (gồm khoá KMS của Vault) hết 22/01/2027.
+- **Một ổ HDD cho cả cụm:** etcd chậm khi khởi động lạnh hoặc rollout lớn.
+- **Một control plane:** mất cp1 là mất API; etcd 1 member.
+- **Một máy vật lý:** ổ đĩa đã chạy khoảng 59.500 giờ; backup đã có bản ngoài máy.
+- **Phụ thuộc Internet qua portal công ty:** mất mạng thì Vault không unseal, Keycloak không vào DB, Argo CD không đọc Git.
+- **w3 phụ thuộc KubeSpan qua mạng công ty:** hiện không ổn định. Prometheus ghim trên w3 nên không có metric khi w3 mất; khi đó pod ưu tiên w3 dồn về w1/w2 (RAM request tới 98 %).
+- **Log dịch vụ Talos** (etcd, kubelet) chỉ nằm trong RAM node, giữ khoảng 45 phút.
 
-## 7. Việc tiếp theo và đề xuất
+## 10. Việc tiếp theo và đề xuất
 
-Thứ tự đầy đủ ở `TTS_QTDV/design/audit-10-11.md` mục 7. Việc gần nhất:
+| Việc | Cần anh |
+|---|---|
+| Khôi phục w3: xin công ty mở WireGuard (UDP 51820) tới Google Cloud; trong lúc chờ, bọc KubeSpan trong HTTPS qua jenkins-1 | Hỏi giúp bộ phận mạng |
+| Chuyển Prometheus về on-prem sau khi cắt chuỗi ([ke-hoach-prometheus-onprem.md](ke-hoach-prometheus-onprem.md)) để metric không phụ thuộc w3 | Không |
+| Nâng Longhorn 1.13.1 khi có bản (hạn bỏ qua CVE 31/12); nginx 1.30.7 cho gcp-tools (hạn 11/12) | Không |
+| Diễn tập khôi phục etcd trên cụm tạm | Không, nhưng anh nên biết lịch |
+| Bật NetworkPolicy, gửi log Talos ra VictoriaLogs, thu hẹp sudo trên host2 | Duyệt từng bước |
 
-| Khi | Việc | Cần anh |
+| Ưu tiên | Đề xuất cần anh duyệt | Lý do |
 |---|---|---|
-| 16/11 sáng (xong) | Đo khởi động lạnh (Vault không chậm thêm); nâng Kubernetes 1.37.2 (MTU pod 1330, restart pod theo đợt); `ingressEndpoint` của Traefik dùng IP giữ chỗ `10.10.10.100` | Không |
-| 17/11 sáng (xong) | Nâng Vault 2.0.4 → 2.2.2 (bản 2.2.2 ra 12/11, mới hơn 2.2.1 dự kiến); Traefik 3.7.18 và Keycloak 26.8.2 đã nâng 16/11 | Không |
-| Trước 30/11 | Nâng Longhorn 1.13.1 khi có bản (upstream-check sẽ báo) hoặc gia hạn danh sách bỏ qua CVE có lý do | Không |
-| Lần gia hạn PAT tới | Tạo lại 2 PAT push chỉ với `write:packages` | Không |
-| Sắp lịch | Diễn tập khôi phục etcd trên cụm tạm theo [khoi-phuc-tham-hoa.md](khoi-phuc-tham-hoa.md) | Không, nhưng anh nên biết lịch |
-| Sau | Bật NetworkPolicy (Flannel), gửi log Talos ra VictoriaLogs, metrics etcd, thu hẹp sudo trên host2 | Duyệt từng bước |
-
-| Ưu tiên | Đề xuất (cần anh duyệt) | Căn cứ |
-|---|---|---|
-| Cao | **SSD cho đĩa VM** | Mọi sự cố control plane gần đây đều do IO của HDD dùng chung; sửa phần mềm không còn lợi đáng kể. |
-| Cao | **Laptop bật BitLocker, repo ghi chú TTS_QTDV có remote private** | 2 mục high của audit: laptop giữ khoá SSH, token GCP, khoá init Vault dạng rõ; ghi chú DR chỉ có trên một máy. |
-| Cần anh quyết | Quyền write của Phúc trên talos-gitops; tài khoản GCP break-glass thứ hai | Audit #12, #9. |
-| Cần anh quyết | Có xoá IP LAN văn phòng khỏi lịch sử git của repo public không | Phải viết lại lịch sử, force-push (tạm tắt bảo vệ `main`) và clone lại ở host2, Argo CD, Jenkins. |
+| Cao | **SSD cho đĩa VM** | Mọi sự cố control plane đều do IO của HDD dùng chung |
+| Cao | **Laptop bật BitLocker, repo ghi chú có remote private** | Laptop giữ khoá SSH, token GCP, khoá init Vault |
+| Cần anh quyết | Quyền write của Phúc trên repo; tài khoản GCP dự phòng thứ hai | Audit #12, #9 |
+| Cần anh quyết | Có xoá IP LAN công ty khỏi lịch sử git của repo public không | Phải viết lại lịch sử và force-push |
