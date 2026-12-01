@@ -195,7 +195,13 @@ spec:
     - name: image-scan
       rules:
         - alert: ImageScanCritical
-          expr: kube_job_status_failed{namespace="demo",job_name=~"image-scan-.*"} > 0
+          # 01/12: only the newest scan job counts. A failed job is kept (failedJobsHistoryLimit 1), so the
+          # old rule fired for days after a newer scan passed (image-scan-29927685, 26/11).
+          expr: |
+            (kube_job_status_failed{namespace="demo",job_name=~"image-scan-.*"} > 0)
+            and on(job_name)
+            (kube_job_created{namespace="demo",job_name=~"image-scan-.*"}
+              == scalar(max(kube_job_created{namespace="demo",job_name=~"image-scan-.*"})))
           for: 5m
           labels:
             severity: warning
