@@ -1,0 +1,10 @@
+# kubernetes-mcp-server v0.1.3 for Hermes (02/12/2026). Installed root-owned by setup-host2.sh step 2c,
+# so the agent cannot flip read_only. RBAC of SA hermes-readonly is the real limit; this is a second layer.
+read_only = true
+toolsets = ["core"]
+kubeconfig = "/home/hermes/.kube/config"
+
+[[denied_resources]]
+group = ""
+version = "v1"
+kind = "Secret"

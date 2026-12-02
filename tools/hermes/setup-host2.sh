@@ -63,6 +63,20 @@ install -m 755 -o root -g root "$SRC/tools/hermes/hooks/block-installs.sh" /usr/
 # Leaf key: once the hooks section exists (since 18/11), `config set hooks` refuses to replace it.
 run hermes config set hooks.pre_tool_call '[{"matcher":"terminal|process|execute_code|read_file|write_file|patch|search_files","command":"/usr/local/lib/hermes-hooks/block-installs.sh","timeout":10,"fail_closed":true}]'
 
+# 2c. (02/12) MCP server for cluster questions: containers/kubernetes-mcp-server v0.1.3, read_only,
+#     toolset core, Secret denied. Binary and config root-owned (the agent could otherwise edit
+#     read_only). Binary downloaded and checked by Phuc 02/12 into ~hermes/mcp; verified again here.
+#     Only read tools are exposed to the model; pods_log and nodes_log left out (logs may hold IPs).
+MCPD=/usr/local/lib/hermes-mcp
+MCPBIN_SHA=363e43a7d865ad2d487f88a827b7d37cdd5b56b4ca6fd86affcd0e231a4104a6
+if [ ! -x "$MCPD/kubernetes-mcp-server" ]; then
+  echo "$MCPBIN_SHA  $HH/mcp/kubernetes-mcp-server" | sha256sum -c - >/dev/null || { echo "MCP binary checksum mismatch" >&2; exit 1; }
+  install -d -m 755 -o root -g root "$MCPD"
+  install -m 755 -o root -g root "$HH/mcp/kubernetes-mcp-server" "$MCPD/kubernetes-mcp-server"
+fi
+install -m 644 -o root -g root "$SRC/tools/hermes/mcp/k8s-config.toml" "$MCPD/config.toml"
+run hermes config set mcp_servers.k8s '{"command":"/usr/local/lib/hermes-mcp/kubernetes-mcp-server","args":["--config","/usr/local/lib/hermes-mcp/config.toml"],"timeout":60,"trust":"untrusted","tools":{"include":["pods_list","pods_list_in_namespace","pods_get","pods_top","resources_list","resources_get","events_list","namespaces_list"],"resources":false,"prompts":false}}'
+
 # 3. kubeconfig from ServiceAccount hermes/hermes-readonly (ClusterRole without Secret/ConfigMap/exec/write).
 #    Token and CA go straight into the file (0600, owner hermes); nothing is printed.
 #    Hermes' built-in write denylist covers ~/.kube, so the agent cannot change this file.
