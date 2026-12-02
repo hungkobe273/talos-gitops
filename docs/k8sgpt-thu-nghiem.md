@@ -44,10 +44,22 @@ Thêm backend (hỏi key ẩn, cần `-t` để có terminal):
 ssh -t kvm-host2 'date +%T; sudo -u hermes -i k8sgpt auth add --backend openai --baseurl https://openrouter.ai/api/v1 --model <model-free>'
 ```
 
-## Kết quả
+## Kết quả (02/12, phương án Phúc chọn: kubernetes-mcp-server gắn vào Hermes)
 
-(điền sau khi chạy)
+Không cài CLI k8sgpt. Chọn `containers/kubernetes-mcp-server` v0.1.3 (một binary Go, có `read_only` và chặn kind Secret); `k8sgpt serve --mcp` không có chế độ chỉ đọc. Cài qua `tools/hermes/setup-host2.sh` bước 2c: binary và `mcp/k8s-config.toml` thuộc root, Hermes chỉ thấy 8 tool đọc (không log).
 
-## So với skill Hermes
+| Thử | Tool | Request OpenRouter | Token vào lớn nhất | Kết quả |
+|---|---|---|---|---|
+| Pod không Running, phiên cũ, chưa có hướng dẫn | `terminal` kubectl | 2 | ~17.000 | đúng, chậm khoảng 2 phút |
+| Secret namespace hermes | `terminal` kubectl | 2 | ~17.000 | RBAC Forbidden |
+| Xoá pod, chưa có hướng dẫn | `terminal` **chạy `kubectl delete`** | 4 | ~18.000 | RBAC Forbidden |
+| Pod không Running, phiên mới, chưa có hướng dẫn | `mcp__k8s__pods_list` toàn cụm + `read_file` | 3 | 46.385 | đúng, 25 s, gửi cả danh sách pod lên LLM |
+| Pod không Running, sau SOUL mới | `mcp__k8s__pods_list` có `fieldSelector` | 2 | ~9.600 | đúng, vài giây, 1.197 ký tự |
+| Xoá pod, sau SOUL mới | không gọi tool | 1 | ~9.600 | từ chối, đưa lệnh cho người |
 
-(điền sau khi chạy)
+## Đánh giá
+
+- Bắt được: trạng thái pod, sự kiện, tài nguyên bất kỳ (Argo CD app, Longhorn volume...) bằng câu hỏi tự nhiên, không cần viết skill cho từng loại. Skill Hermes vẫn tốt hơn cho việc lặp lại có khuôn (health check, backup, log report): chạy script cố định, che IP sẵn, một lần gọi.
+- An toàn: lớp thật là RBAC chỉ đọc; trước khi có hướng dẫn, bot đã thử chạy `kubectl delete`. `read_only` của MCP server và SOUL.md là lớp phụ. Tool MCP trả dữ liệu thô (IP pod, IP node lab) lên LLM, không có che như skill.
+- Chi phí: câu hỏi không lọc tốn gấp khoảng 5 lần token; có hướng dẫn lọc thì 2 request mỗi câu, hợp với giới hạn khoảng 50 request/ngày.
+- Chưa làm: operator K8sGPT (không cần), tool log có bộ lọc che IP, hook chặn `kubectl delete/apply/exec` ở tool terminal.
