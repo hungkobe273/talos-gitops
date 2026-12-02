@@ -4,6 +4,16 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 02/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| **Phép thử khởi động lạnh tunnel w3: đạt.** host2 boot 08:54:09; `libvirt-guests` xong 08:54:46, `kubespan-wstunnel` active 08:54:56 (DNAT tạo, conntrack xoá 0 mục), client lắng nghe 08:54:57; gói KubeSpan đầu từ cp1 08:57:21, w2 08:57:28, w1 08:57:44, mỗi node mở một kết nối wss tới jenkins-1, không lỗi, không thử lại. Đo 09:09: peer w3 `up` trên cp1/w1/w2, bắt tay 09:07:22, 09:09:17, 09:09:16; 4 node Ready. Watchdog: các lần 08:57–09:06 bỏ qua do host2 mới boot (dưới 900 s), từ 09:09 chạy đủ, không gửi báo `w3_tunnel`. Thứ tự libvirt trước tunnel không gây hại: VM cần khoảng 2,5 phút mới gửi gói, tunnel đã sẵn | Việc còn chờ 01/12 | – |
+| `ControlPlaneIOPressure` cp1 bật 09:17 (chờ IO 42 % trong 15 phút), hết trước 09:41. Lúc 09:41 host2: PSI IO some avg60 13,5 %, avg300 10,7 %; sda khoảng 65 lần ghi/s, util 31 %. Nhiễu khởi động lạnh trên HDD | Cảnh báo sau khởi động lạnh | – |
+| `ControlPlaneIOPressure` thêm ân hạn 30 phút sau khi cp1 boot (`time() - node_boot_time_seconds > 1800`), giữ ngưỡng 0,35 và `for: 10m`. Thử trên dữ liệu 08:56–09:50: biểu thức cũ vượt ngưỡng 09:07–09:19 (đỉnh 0,51 lúc 09:14, cp1 boot 08:55:38), biểu thức mới không bật. Không để lâu hơn vì sự cố thật 12/11 09:06 cũng trong giờ đầu sau khởi động lạnh. Lùi: bỏ dòng `and on (instance)` | Bớt cảnh báo giả mỗi sáng | commit này |
+| Rà RBAC `hermes-readonly` 09:40 trước khi gắn MCP vào Hermes: chỉ đọc, không secret, configmap, exec, portforward hay ghi; proxy chỉ tới VictoriaLogs. Chi tiết trong [k8sgpt-thu-nghiem.md](k8sgpt-thu-nghiem.md) | Việc 3 (AI agent tương tác cụm) | – |
+| Phần Argo CD của kế hoạch Prometheus đã xong 01/12 (rev 19, f13e163); kế hoạch không còn việc cắt chuỗi | Rà kế hoạch | – |
+
 ## 01/12/2026
 
 | Thay đổi | Lý do | Commit |

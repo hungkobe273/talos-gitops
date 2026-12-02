@@ -66,7 +66,11 @@ spec:
             description: "etcd tren cp1 cham (fsync tren HDD dung chung). Xem: talosctl -n 10.10.10.11 logs etcd | grep -c 'took too long'; iowait host2."
         # PSI io "some" cua cp1, trung binh 15 phut. Ngay thuong p50 ~0,22; >0,35 trong 10 phut di kem cac su co.
         - alert: ControlPlaneIOPressure
-          expr: max by (instance) (rate(node_pressure_io_waiting_seconds_total{instance="10.10.10.11:9100"}[15m])) > 0.35
+          # 02/12: an han 30 phut sau khi cp1 boot (cold start 08:55, ban 09:17 roi tu het, nhieu khoi dong HDD).
+          # Khong lau hon: su co that 12/11 09:06 cung roi vao gio dau sau cold start.
+          expr: |
+            max by (instance) (rate(node_pressure_io_waiting_seconds_total{instance="10.10.10.11:9100"}[15m])) > 0.35
+            and on (instance) (time() - node_boot_time_seconds{instance="10.10.10.11:9100"}) > 1800
           for: 10m
           labels:
             severity: warning
