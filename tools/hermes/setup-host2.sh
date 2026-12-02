@@ -75,6 +75,8 @@ if [ ! -x "$MCPD/kubernetes-mcp-server" ]; then
   install -m 755 -o root -g root "$HH/mcp/kubernetes-mcp-server" "$MCPD/kubernetes-mcp-server"
 fi
 install -m 644 -o root -g root "$SRC/tools/hermes/mcp/k8s-config.toml" "$MCPD/config.toml"
+# The hermes-owned download copy is no longer used (the agent could edit it); remove it.
+if [ -d "$HH/mcp" ]; then rm -rf "$HH/mcp"; echo "removed $HH/mcp (copy now in $MCPD)"; fi
 run hermes config set mcp_servers.k8s '{"command":"/usr/local/lib/hermes-mcp/kubernetes-mcp-server","args":["--config","/usr/local/lib/hermes-mcp/config.toml"],"timeout":60,"trust":"untrusted","tools":{"include":["pods_list","pods_list_in_namespace","pods_get","pods_top","resources_list","resources_get","events_list","namespaces_list"],"resources":false,"prompts":false}}'
 
 # 3. kubeconfig from ServiceAccount hermes/hermes-readonly (ClusterRole without Secret/ConfigMap/exec/write).
@@ -111,7 +113,9 @@ echo "can-i delete pods:    $(run kubectl auth can-i delete pods -A || true)"
 echo "can-i create pods/exec: $(run kubectl auth can-i create pods/exec -A || true)"
 echo "model: $(run hermes config get model.default) via $(run hermes config get model.provider)"
 echo "approvals: $(run hermes config get approvals.mode); metrics: $(run hermes config get telemetry.shared_metrics.enabled)/$(run hermes config get telemetry.shared_metrics.send)"
-echo "policy hook pip blocked (expect rc=2): $(printf '{"tool_name":"terminal","tool_input":{"command":"pip install x"}}' | run /usr/local/lib/hermes-hooks/block-installs.sh >/dev/null 2>&1 && echo rc=0 || echo rc=$?)"
+echo "policy hook kubectl delete blocked (expect rc=2): $(printf '{"tool_name":"terminal","tool_input":{"command":"kubectl -n x delete pod y"}}' | run /usr/local/lib/hermes-hooks/block-installs.sh >/dev/null 2>&1 && echo rc=0 || echo rc=$?)"
+echo "policy hook kubectl get allowed (expect rc=0): $(printf '{"tool_name":"terminal","tool_input":{"command":"kubectl get pods -A"}}' | run /usr/local/lib/hermes-hooks/block-installs.sh >/dev/null 2>&1 && echo rc=0 || echo rc=$?)"
+echo "policy hook pip blocked (expect rc=2):$(printf '{"tool_name":"terminal","tool_input":{"command":"pip install x"}}' | run /usr/local/lib/hermes-hooks/block-installs.sh >/dev/null 2>&1 && echo rc=0 || echo rc=$?)"
 run hermes hooks list 2>&1 | grep -E 'block-installs' || echo "policy hook NOT configured"
 echo "OPENROUTER_API_KEY set: $(run sh -c 'grep -c "^OPENROUTER_API_KEY=..*" ~/.hermes/.env || true')"
 echo "skills dir: $(run hermes config get skills.external_dirs); clone $(git -C "$SRC" log --oneline -1)"

@@ -27,7 +27,8 @@ def block(rule, p):
     except OSError:
         pass
     print("BLOCKED by host policy (rule %s): this agent may not install packages, use sudo/su, run "
-          "scripts it wrote, change Hermes config or touch credential files. The text matched that "
+          "scripts it wrote, change Hermes config, touch credential files or change the cluster "
+          "(delete/apply/exec/scale...: give the command to a human instead). The text matched that "
           "rule; if the command was none of those, rephrase it without that word. Do not retry another "
           "way; tell the user what you needed and stop. Do not give the user an install, sudo or pip command "
           "to run instead: say what is missing; the admin decides what to install on host2." % rule, file=sys.stderr)
@@ -36,6 +37,8 @@ def block(rule, p):
 # A command word is at the start, or after a separator, a quote, a subshell, a brace or a path slash.
 W = r"(?:^|[\s;&|(`$\x27\"/{,\\])"
 E = r"(?=$|[\s;&|)`\x27\"},])"
+# Flags between a command and its verb: -n ns, --namespace=ns, --context x, -A.
+FLAGS = r"(?:\s+-{1,2}[\w.-]+(?:=\S*|\s+(?!-)[^\s;&|]+)?)*"
 CMD_RULES = [
     ("privilege", W + r"(?:sudo|su|doas|pkexec|runuser|chattr|setfacl)" + E),
     ("os-package", W + r"(?:apt|apt-get|aptitude|dpkg|snap|flatpak|brew)" + E),
@@ -55,11 +58,18 @@ CMD_RULES = [
     ("own-script", r"\bchmod\s+(?:-\S+\s+)*(?:[ugoa]*\+[rw]*x|[0-7]*[1357][0-7]{0,2}\b)"),
     ("own-script", r"(?:^|[;&|(]\s*)(?:source|\.)\s+(?:/tmp/|/var/tmp/|~|/home/|\$HOME)"),
     ("hermes-config", W + r"hermes\s+(?:config|hooks|tools|setup|update|plugins|auth|login|gateway|skills\s+(?:install|uninstall|tap))\b"),
+    # (02/12) Cluster-changing commands. RBAC refuses them anyway, but 02/12 the model ran
+    # `kubectl delete pod` when asked; this stops it before the API. Only the first verb after the
+    # command and its flags counts, so `kubectl get ... --show-labels` or `rollout status` pass.
+    ("cluster-write", W + r"kubectl" + FLAGS + r"\s+(?:delete|apply|create|edit|patch|replace|scale|exec|attach|cp|port-forward|proxy|drain|cordon|uncordon|taint|label|annotate|set|run|expose|autoscale|debug|rollout\s+(?:restart|undo|pause|resume))\b"),
+    ("cluster-write", W + r"helm" + FLAGS + r"\s+(?:install|upgrade|uninstall|delete|rollback)\b"),
+    ("cluster-write", W + r"talosctl" + FLAGS + r"\s+(?:apply-config|apply|edit|patch|reboot|reset|shutdown|upgrade|upgrade-k8s|rollback|bootstrap)\b"),
+    ("cluster-write", W + r"argocd" + FLAGS + r"\s+(?:app|proj|repo|cluster)\s+(?:sync|delete|set|unset|create|patch|rollback|terminate-op|actions)\b"),
 ]
 # Paths no tool may touch, in a command or in a file tool path.
 PATH_RULES = [
     ("credential-file", r"\.hermes/(?:\.env|auth\.json)|\.kube/config|talos-kvm/|\.ssh/|\.git-credentials"),
-    ("hermes-config", r"\.hermes/(?:config\.ya?ml|hooks)|/usr/local/lib/hermes-hooks"),
+    ("hermes-config", r"\.hermes/(?:config\.ya?ml|hooks)|/usr/local/lib/hermes-(?:hooks|mcp)"),
 ]
 WRITE_TOOLS = ("write_file", "patch")
 SKILLS = r"/opt/talos-gitops/"
