@@ -57,7 +57,10 @@ spec:
             description: "Co the apiserver restart, hoac KubeSpan w3 - on-prem dut. So voi KubeApiserverRestarted; neu khong co restart: talosctl -n 10.10.10.11 get kubespanpeerstatuses."
         # p99 tren moi verb (histogram khong co nhan verb). Muc nen ~0,9 s; >2 s trong 10 phut chi gap luc su co.
         - alert: EtcdRequestsSlow
-          expr: histogram_quantile(0.99, sum by (le) (rate(etcd_request_duration_seconds_bucket{job="apiserver"}[5m]))) > 2
+          # 02/12: an han 30 phut sau khi cp1 boot (sang 02/12 p99 ~4,8 s tu 09:01 toi 09:13, cp1 boot 08:55).
+          expr: |
+            histogram_quantile(0.99, sum by (le) (rate(etcd_request_duration_seconds_bucket{job="apiserver"}[5m]))) > 2
+            and on () (time() - node_boot_time_seconds{instance="10.10.10.11:9100"}) > 1800
           for: 10m
           labels:
             severity: warning
