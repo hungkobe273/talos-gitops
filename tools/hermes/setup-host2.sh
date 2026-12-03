@@ -38,7 +38,7 @@ run hermes config set model.default 'nvidia/nemotron-3-ultra-550b-a55b:free'
 # (03/12) Fallback when OpenRouter fails or runs out (and after its key expires 17/12): Gemini free
 # tier, key GEMINI_API_KEY in ~/.hermes/.env (added by hand with nano, never in this repo).
 # Chosen instead of 9router (no Node on host2, unverifiable npm package; see nhat-ky 03/12).
-run hermes config set fallback_providers '[{"provider":"gemini","model":"gemini-2.5-flash"}]'
+run hermes config set fallback_providers '[{"provider":"gemini","model":"gemini-3.5-flash-lite"}]'
 run hermes config set approvals.mode manual
 run hermes config set skills.external_dirs '["/opt/talos-gitops/tools/hermes-skills"]'
 run hermes config set telemetry.shared_metrics.enabled false
