@@ -1,7 +1,7 @@
 ---
 name: k8s-pod-logs
 description: Read the recent logs of one pod in the talos-kvm cluster with every IP address, host, e-mail and secret-like value redacted, repeated lines folded. Use when the user asks to see or search a pod's logs (errors in the last hour, lines about a word, the log before a restart). The kubernetes MCP tools have no log tool on purpose; use this skill instead.
-version: 1.1.1
+version: 1.1.2
 platforms: [linux]
 metadata:
   hermes:
