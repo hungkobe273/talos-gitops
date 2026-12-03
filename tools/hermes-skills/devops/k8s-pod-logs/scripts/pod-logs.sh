@@ -58,7 +58,7 @@ window=$([ "$prev" = 1 ] && echo previous || echo "since $since")
 
 cat >"$TMP/fmt.py" <<'PY'
 import json, re, sys, datetime as dt
-f, ns, pod, cont, window, flt, maxg = sys.argv[1:8]
+f, ns, pod, cont, window, flt, maxg, pods_json = sys.argv[1:9]
 maxg = int(maxg)
 RED = [
     (re.compile(r"-----BEGIN [A-Z ]+-----.*?(-----END [A-Z ]+-----|$)"), "<PEM>"),
@@ -124,8 +124,24 @@ rest = [g for g in order if not errlike.search(g[3])]
 pick = errs[-max(1, maxg * 2 // 3):]
 n_rest = maxg - len(pick)
 pick = sorted(pick + (rest[-n_rest:] if n_rest > 0 else []), key=lambda g: g[2])
-now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
-print(f"POD LOGS {now} {ns}/{pod} container={cont} ({window}{', filter on' if flt else ''})")
+utc = dt.datetime.now(dt.timezone.utc)
+vn = utc + dt.timedelta(hours=7)
+def ago(sec):
+    sec = int(sec); return f"{sec // 3600}h{sec % 3600 // 60:02d}m" if sec >= 3600 else f"{sec // 60}m"
+started = "unknown"
+try:
+    p = next(x for x in json.load(open(pods_json))["items"] if x["metadata"]["name"] == pod)
+    st = next(c for c in p["status"]["containerStatuses"] if c["name"] == cont)
+    run = (st.get("state") or {}).get("running") or {}
+    if run.get("startedAt"):
+        t0 = dt.datetime.fromisoformat(run["startedAt"].replace("Z", "+00:00"))
+        started = f"{t0:%H:%M} UTC ({t0 + dt.timedelta(hours=7):%H:%M} VN), {ago((utc - t0).total_seconds())} ago, restarts={st.get('restartCount', 0)}"
+    else:
+        started = f"not running ({next(iter((st.get('state') or {'?': 0})))}), restarts={st.get('restartCount', 0)}"
+except (StopIteration, KeyError, ValueError, OSError):
+    pass
+print(f"POD LOGS {ns}/{pod} container={cont} ({window}{', filter on' if flt else ''})")
+print(f"NOW: {utc:%H:%M} UTC ({vn:%H:%M} VN). CONTAINER STARTED: {started}")
 print(f"LINES: {total} read, {len(rows)} after filter, {len(groups)} distinct, {sum(g[0] for g in errs)} error-like; showing {len(pick)} (times UTC, redacted)")
 for c, first, last, s in pick:
     s = re.sub(r"\s+", " ", s)
@@ -146,6 +162,6 @@ while read -r pod containers; do
   if ! k "${args[@]}" >"$TMP/log.txt" </dev/null; then
     echo "LOGS $pod: kubectl logs failed ($(head -c 160 "$TMP/err" | tr '\n' ' '))"; rc=2; continue
   fi
-  "$PY" "$TMP/fmt.py" "$TMP/log.txt" "$ns" "$pod" "$c" "$window" "$grep" "$maxg" </dev/null
+  "$PY" "$TMP/fmt.py" "$TMP/log.txt" "$ns" "$pod" "$c" "$window" "$grep" "$maxg" "$TMP/pods.json" </dev/null
 done <"$TMP/pick.txt"
 exit $rc

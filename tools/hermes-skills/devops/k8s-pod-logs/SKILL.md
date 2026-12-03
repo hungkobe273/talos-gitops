@@ -1,7 +1,7 @@
 ---
 name: k8s-pod-logs
 description: Read the recent logs of one pod in the talos-kvm cluster with every IP address, host, e-mail and secret-like value redacted, repeated lines folded. Use when the user asks to see or search a pod's logs (errors in the last hour, lines about a word, the log before a restart). The kubernetes MCP tools have no log tool on purpose; use this skill instead.
-version: 1.1.0
+version: 1.1.1
 platforms: [linux]
 metadata:
   hermes:
@@ -25,11 +25,14 @@ Answer in the user's language.
    - Default window is the last 1h. Use `--previous` for the log before the last restart.
    - `--grep` takes plain words joined by `|`, matched case-insensitive on the redacted text.
 3. Summarise in at most 8 lines: what the log shows, quoting the lines that matter (with their time). Repeated lines are shown once as `first..last Nx`.
-4. If the lines do not explain the problem, say so and suggest a wider `--since` or `--previous`, not a guess.
+4. Then stop: one run answers the question. Do not ask a clarify question and do not run the script again unless the user asks.
+   - `0 read` for every pod: say there were no log lines in that window, quote the `CONTAINER STARTED` line, and end with one short sentence that a wider `--since` (e.g. 6h) is possible. Do not list possible causes (log rotation, log level, no traffic): the output does not show them.
+   - If the lines do not explain a problem, say "not clear from these lines", not a guess.
 
 ## Pitfalls
 - `<ip>`, `<ip6>`, `<host>`, `<email>`, `<REDACTED>`, `<KEY>`, `<BLOB>`, `<JWT>`, `<CRED>` are placeholders from the redaction, not values in the log. Never say an address is missing or wrong because of a placeholder.
-- Times are UTC; Vietnam time is UTC+7. Say which one you use.
+- Log times are UTC. Do not convert or compute ages yourself: copy the `NOW` and `CONTAINER STARTED` lines, which already give UTC, VN time and "ago".
+- Many apps (Traefik, Argo CD) log only at start-up and on errors; Traefik access logs are off in this lab. Few or no lines is normal, not a fault.
 - The cluster is powered off every evening; the first minutes after a morning cold start often show connection refused or timeouts that stop on their own.
 - `LOGS: kubectl logs failed ... previous terminated container not found`: the container has not restarted; run again without `--previous`.
 
