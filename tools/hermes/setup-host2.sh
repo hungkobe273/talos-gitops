@@ -35,6 +35,10 @@ fi
 # 2. Model, approvals, skills, telemetry off.
 run hermes config set model.provider openrouter
 run hermes config set model.default 'nvidia/nemotron-3-ultra-550b-a55b:free'
+# (03/12) Fallback when OpenRouter fails or runs out (and after its key expires 17/12): Gemini free
+# tier, key GEMINI_API_KEY in ~/.hermes/.env (added by hand with nano, never in this repo).
+# Chosen instead of 9router (no Node on host2, unverifiable npm package; see nhat-ky 03/12).
+run hermes config set fallback_providers '[{"provider":"gemini","model":"gemini-2.5-flash"}]'
 run hermes config set approvals.mode manual
 run hermes config set skills.external_dirs '["/opt/talos-gitops/tools/hermes-skills"]'
 run hermes config set telemetry.shared_metrics.enabled false
@@ -118,6 +122,8 @@ echo "policy hook kubectl get allowed (expect rc=0): $(printf '{"tool_name":"ter
 echo "policy hook pip blocked (expect rc=2):$(printf '{"tool_name":"terminal","tool_input":{"command":"pip install x"}}' | run /usr/local/lib/hermes-hooks/block-installs.sh >/dev/null 2>&1 && echo rc=0 || echo rc=$?)"
 run hermes hooks list 2>&1 | grep -E 'block-installs' || echo "policy hook NOT configured"
 echo "OPENROUTER_API_KEY set: $(run sh -c 'grep -c "^OPENROUTER_API_KEY=..*" ~/.hermes/.env || true')"
+echo "GEMINI_API_KEY set:     $(run sh -c 'grep -c "^GEMINI_API_KEY=..*" ~/.hermes/.env || true')"
+echo "fallback: $(run hermes config get fallback_providers)"
 echo "skills dir: $(run hermes config get skills.external_dirs); clone $(git -C "$SRC" log --oneline -1)"
 echo "immutable flag (expect ----i---- on all):"; lsattr $LOCKED
 for p in cli telegram; do echo "toolsets on ($p, expect 7): $(run hermes tools list --platform $p | grep -c '✓ enabled')"; done
