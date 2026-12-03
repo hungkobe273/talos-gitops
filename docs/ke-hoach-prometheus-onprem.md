@@ -7,7 +7,7 @@ Trạng thái: **bước B (phần apiserver/kubelet) đã áp 30/11 13:50**, t�
 | | Giá trị |
 |---|---|
 | Prometheus RAM thực | 695Mi (container `prometheus`) + 12Mi config-reloader |
-| Request / limit | 704Mi + 48Mi / 1Gi + 96Mi |
+| Request / limit | 704Mi + 48Mi / 1Gi + 96Mi (03/12: 600Mi) |
 | Chuỗi trong head | khoảng 130.700 |
 | Mẫu ghi vào | khoảng 4.240 mẫu/giây |
 | Dữ liệu | retention 7d / 3GB, PVC 5Gi local-path trên w3, block hiện 365 MB |
@@ -69,4 +69,4 @@ Cách làm: `kubeApiServer.serviceMonitor.metricRelabelings` và `kubelet.servic
 | Chuỗi mỗi lần scrape | khoảng 130.000 | 71.807 (ước tính 88.000) |
 | RAM container `prometheus` | 695Mi | 467Mi lúc 6 phút, 507Mi lúc 33 phút (max 523Mi) |
 
-Chưa có số ổn định: cụm tắt trước lần nén head đầu (khoảng 2 giờ sau khởi động). Giữ request 704Mi; sau vài ngày lấy p95 7 ngày rồi hạ (dự kiến khoảng 600Mi). Từ 01/12 w3 thông lại qua wstunnel nên Prometheus ở lại w3; phương án chuyển về on-prem để dự phòng.
+Chưa có số ổn định: cụm tắt trước lần nén head đầu (khoảng 2 giờ sau khởi động). 03/12: đo 5 giờ p95 504Mi, đỉnh khởi động 575Mi; **hạ request 704Mi → 600Mi** (0af473a), limit giữ 1Gi. Từ 01/12 w3 thông lại qua wstunnel nên Prometheus ở lại w3; phương án chuyển về on-prem để dự phòng.

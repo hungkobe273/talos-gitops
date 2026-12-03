@@ -167,7 +167,8 @@ push code (talos-demo-app)
 - Ngoài cụm: watchdog trên host2, upstream-check.
 
 **Trợ lý AI vận hành (Hermes, từ 16/11, anh duyệt)**
-- Chạy trên host2 bằng user riêng `hermes`, model miễn phí qua OpenRouter, chỉ đọc.
+- Chạy trên host2 bằng user riêng `hermes`, model miễn phí qua OpenRouter, chỉ đọc. Từ 03/12 tự chuyển sang Gemini free (`gemini-3.5-flash-lite`) khi OpenRouter lỗi; đã thử, tool MCP vẫn chạy. 9router (anh gợi ý 02/12) không dùng: host2 không có Node, gói không kiểm được mã nguồn, hạn mức chưa thiếu.
+- Từ 03/12 có skill `k8s-pod-logs`: đọc log pod với IP, host, key đã che.
 - 6 skill, mỗi skill là một script cố định để model chỉ chọn và tóm tắt, không tự viết lệnh:
   - `talos-cluster-health`: tình trạng cụm;
   - `k8s-pod-triage`: chẩn đoán pod lỗi;

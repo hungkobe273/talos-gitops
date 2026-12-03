@@ -211,6 +211,7 @@ Anh muốn thử Hermes qua Telegram (trước đây chỉ CLI, đáp án 3A). C
 - Duyệt lệnh: Hermes hỏi trong chat, trả lời `yes`/`no`.
 - Dữ liệu: câu hỏi và câu trả lời đi qua Telegram và model free trên OpenRouter. Không gửi secret, IP, cấu hình công ty.
 - Giới hạn: OpenRouter free 50 request/ngày cho cả tài khoản (CLI và Telegram chung), khoảng 15–20 câu.
+- Dự phòng (03/12): `fallback_providers` gemini / `gemini-3.5-flash-lite` (đặt trong `setup-host2.sh`, key trong `.env`). Khi OpenRouter lỗi hoặc hết hạn mức, Hermes báo "Model fallback" trong chat rồi trả lời qua Gemini; lúc đó câu hỏi và kết quả tool đi tới Google.
 - Tắt: `sudo systemctl disable --now hermes-gateway`; lộ token: `/revoke` trong @BotFather.
 
 ## Báo cáo log hằng ngày (đề xuất 27/11, làm 30/11)
