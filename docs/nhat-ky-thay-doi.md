@@ -20,6 +20,7 @@ Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đâ
 | Restarts traefik (4, 2) và keycloak-0 (4): lần dừng cuối của cả ba 02/12 16:37 (VN), host2 tắt 16:39; traefik `Completed` exit 0, keycloak exit 143 (SIGTERM). Số restart bằng số lần khởi động lạnh từ khi pod được tạo, không phải lỗi. Còn pod cũ `traefik-...-kmb8l` `Succeeded` từ 01/12 (deployment đủ 2/2), vô hại | Ghi chú đo log sáng | – |
 | Đo Prometheus 13:38 (chạy 5 giờ, 2 lần khởi động trong 2 ngày): RAM `prometheus` 477Mi, max 5 giờ 525Mi, p95 5 giờ 504Mi; max 2 ngày theo từng lần chạy 525/569/575Mi (đỉnh lúc nạp WAL khi khởi động), head 74.325 chuỗi. Request 704Mi, limit 1Gi. 600Mi thấp hơn đỉnh khởi động khoảng 25Mi nhưng limit còn 1Gi nên không OOM; hạ ngay trong ngày (Hưng chọn) | Việc 2: hạ request | – |
 | Request RAM container `prometheus` 704Mi → **600Mi** (`platform/monitoring/values.yaml`), limit giữ 1Gi. Lùi: đặt lại 704Mi | Theo đo 13:38 | commit này |
+| Xoá pod `traefik-855f9f946d-kmb8l` (`Succeeded` từ 01/12, sót lại sau một lần tắt cụm). 13:41 traefik còn 2 pod Running, deployment 2/2 | Dọn pod chết | – (Hưng, kubectl) |
 
 ## 02/12/2026
 
