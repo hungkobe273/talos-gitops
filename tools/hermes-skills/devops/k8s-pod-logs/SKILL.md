@@ -1,7 +1,7 @@
 ---
 name: k8s-pod-logs
 description: Read the recent logs of one pod in the talos-kvm cluster with every IP address, host, e-mail and secret-like value redacted, repeated lines folded. Use when the user asks to see or search a pod's logs (errors in the last hour, lines about a word, the log before a restart). The kubernetes MCP tools have no log tool on purpose; use this skill instead.
-version: 1.0.0
+version: 1.1.0
 platforms: [linux]
 metadata:
   hermes:
@@ -17,9 +17,11 @@ metadata:
 
 ## Procedure
 Answer in the user's language.
-1. You need a namespace and a pod name or prefix. If missing, ask once with the clarify tool as free text ("namespace and pod, e.g. `keycloak keycloak-0`"); do not run `kubectl get pods -A` to search.
-2. Run the script right away with the terminal tool, do not read the script file first:
-   `bash scripts/pod-logs.sh <namespace> <pod-or-prefix> [-c container] [--since 30m|2h] [--grep word|other] [--previous]`
+1. You need a namespace and an app, Deployment or pod name. For a well-known app the namespace is usually the app name (`traefik traefik`, `keycloak keycloak`, `argocd argocd-server`). If you cannot tell, ask once with the clarify tool as free text; do not search.
+2. Do not call `pods_list` or any other tool first. Run the script once right away with the terminal tool, do not read the script file:
+   `bash scripts/pod-logs.sh <namespace> <app-or-pod> [-c container] [--since 30m|2h] [--grep word|other] [--previous]`
+   - A name prefix reads every matching pod (all replicas, Running first, at most 3) in one call; do not run it again per pod.
+   - `POD: no pod ...`: then (and only then) look up the name with one narrow `pods_list_in_namespace` call and run the script once more.
    - Default window is the last 1h. Use `--previous` for the log before the last restart.
    - `--grep` takes plain words joined by `|`, matched case-insensitive on the redacted text.
 3. Summarise in at most 8 lines: what the log shows, quoting the lines that matter (with their time). Repeated lines are shown once as `first..last Nx`.
