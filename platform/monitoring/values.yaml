@@ -97,7 +97,7 @@ prometheus:
     resources:
       requests:
         cpu: 100m
-        memory: 704Mi      # 29/10: p95 7 ngày 623Mi (trước 400Mi)
+        memory: 600Mi      # 03/12: sau cắt chuỗi p95 5h 504Mi, đỉnh khởi động 575Mi (29/10: 704Mi)
       limits:
         memory: 1Gi
 
