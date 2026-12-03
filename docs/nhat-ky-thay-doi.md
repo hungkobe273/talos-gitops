@@ -4,6 +4,18 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 03/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| Khởi động lạnh 09:07: đồng hồ đồng bộ, 4 node Ready, mọi app Argo CD Synced Healthy, `kubespan-wstunnel` active, chỉ Watchdog bật. vault-0 và grafana khởi động lại muộn (khoảng 08:43); external-secrets báo lỗi webhook lúc đầu rồi tự hết | Kiểm buổi sáng | – |
+| Skill Hermes `k8s-pod-logs` (1.0.0): đọc log một pod qua `kubectl get pods` + `kubectl logs` (kubeconfig `hermes-readonly`), che IPv4/IPv6 (cả dạng rút gọn), MAC, e-mail, host và mật khẩu trong URL, Bearer/Basic, `key=value` bí mật, JWT, tiền tố key, chuỗi dài; bỏ mã màu, tiền tố klog; gộp dòng lặp; `--grep` chạy trên văn bản đã che. Thử 09:41 trên traefik, keycloak, kube-proxy, argocd: 0 IP lọt. Chi tiết trong [k8sgpt-thu-nghiem.md](k8sgpt-thu-nghiem.md) | Tool MCP không có log (cố ý, log chứa IP); cần đọc log mà không gửi IP lên LLM | e9b1ee3, 18d7b64 |
+| SOUL.md: luật ngôn ngữ (cả câu trả lời theo ngôn ngữ tin nhắn cuối, giữ nguyên lệnh và tên) | 09:50 bot trả lời tiếng Anh cho câu hỏi tiếng Việt | 0056c3d |
+| `k8s-pod-logs` 1.1.0: tên dạng tiền tố đọc mọi bản sao (tối đa 3, Running trước) trong một lần chạy. 1.1.1: in sẵn dòng `NOW` và `CONTAINER STARTED` (UTC và giờ VN, "ago"), dặn chạy một lần rồi dừng, không đoán nguyên nhân khi 0 dòng | 09:59 bot gọi 6 request (mỗi pod một lần); 10:21 bot đoán nguyên nhân, tính sai "6 giờ trước", hỏi lại | af3daa3, 450f080 |
+| SOUL.md: câu hỏi log nạp skill `k8s-pod-logs` trước, không gọi `pods_list` để tìm pod | 10:49 bot vẫn gọi `pods_list` 3 lần trước khi nạp skill | 65dd169 |
+| Đo câu "xem log traefik 1 giờ qua" qua Telegram (mỗi lần phiên mới): 09:59 (1.0.0) 6 request, 23.507 token vào + 43.840 cache, 33 s; 10:21 (1.1.0) 5 request, có hỏi lại, khoảng 2 phút; 10:49 (1.1.1) 5 request, 50 s; 11:14 (65dd169) **3 request, 2 tool** (nạp skill, chạy script), 12.843 vào + 17.536 cache, 483 ra, 18 s, trả lời đúng bằng tiếng Việt. Tổng token vào giảm từ khoảng 67k còn khoảng 30k. Ghi chú: traefik restarts=4, keycloak restarts=2, chưa đối chiếu giờ tắt cụm | Kiểm tác dụng các sửa trên | – |
+| 9router (anh gợi ý 02/12): **không dùng**. Phúc kiểm (chỉ đọc): host2 không có Node/Docker, RAM trống khoảng 1,8 GB; gói npm 0.5.123 không khai báo repository, không đối chiếu được mã nguồn; log gateway 30/11–03/12 chỉ 1 lỗi 429, hạn 50 request/ngày chưa là vấn đề nên tiết kiệm token không giải quyết gì. Thay bằng `fallback_providers` có sẵn của Hermes v0.23.2 (Gemini), để bot vẫn chạy khi OpenRouter lỗi và sau khi key OpenRouter hết hạn 17/12; làm chiều 03/12 | Việc 9router | – |
+
 ## 02/12/2026
 
 | Thay đổi | Lý do | Commit |
