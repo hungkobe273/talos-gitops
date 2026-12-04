@@ -157,6 +157,9 @@ def read_request(path):
     # Reply anchor: the asker's message, only if it was sent in our group.
     src_msg, src_chat = str(r.get("src_msg", "")), str(r.get("src_chat", ""))
     req["reply_to"] = int(src_msg) if src_msg.isdigit() and src_chat == str(CHAT_ID) else None
+    # Shape only (no ids) so the audit log shows why a reply anchor was not used.
+    req["src"] = ("msg=" + ("num" if src_msg.isdigit() else ("empty" if not src_msg else "other")) +
+                  " chat=" + ("match" if src_chat == str(CHAT_ID) else ("empty" if not src_chat else "other")))
     if req["action"] not in ACTIONS:
         raise ValueError("hành động không có trong danh sách: " + req["action"][:40])
     if req["ns"] not in ALLOWED_NS:
@@ -203,7 +206,7 @@ def scan_inbox():
             continue
         req.update(argv=argv, what=what, text=text, message_id=msg["message_id"], posted_at=time.time())
         pending[rid] = req
-        log("posted", id=rid, action=req["action"], ns=req["ns"], name=req["name"], reason=req["reason"])
+        log("posted", id=rid, action=req["action"], ns=req["ns"], name=req["name"], reason=req["reason"], src=req["src"])
         write_status(rid, "pending", "chờ duyệt trong group")
 
 
