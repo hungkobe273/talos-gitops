@@ -198,7 +198,7 @@ push code (talos-demo-app)
 | 23–27/11 | Nâng Argo CD 3.6.2. Sự cố w3 (KubeSpan) bắt đầu 23/11. Talos v1.14.7 cả 4 node, hết CVE brotli của flannel. Hermes qua Telegram |
 | 30/11 | Bộ lọc endpoint KubeSpan trên w3. VictoriaLogs về w2. metrics-server. CRD VolumeSnapshot. Skill báo cáo log hằng ngày. Bắt đầu cắt chuỗi Prometheus |
 | 01/12 | Argo CD bỏ thêm chuỗi metric. Khắc phục sự cố w3: KubeSpan đi qua tunnel TLS qua jenkins-1 (wstunnel) ([bao-cao-su-co-w3.md](bao-cao-su-co-w3.md)) |
-| 02–04/12 | Tunnel w3 tự lên sau khởi động lạnh (3 lần). Prometheus bớt chuỗi (head khoảng 74 nghìn), request RAM 704Mi -> 600Mi, không OOM. Hermes: MCP Kubernetes chỉ đọc, skill `k8s-pod-logs` (che IP, secret), fallback Gemini khi OpenRouter lỗi; bỏ ý dùng 9router. Gia hạn 4 CVE nginx tới 31/12 |
+| 02–04/12 | Tunnel w3 tự lên sau khởi động lạnh (3 lần). Prometheus bớt chuỗi (head khoảng 74 nghìn), request RAM 704Mi -> 600Mi, không OOM. Hermes: MCP Kubernetes chỉ đọc, skill `k8s-pod-logs` (che IP, secret), fallback Gemini khi OpenRouter lỗi; bỏ ý dùng 9router. Gia hạn 4 CVE nginx tới 31/12. 04/12: Prometheus `scrapeTimeout` 10s -> 25s (scrape apiserver qua tunnel chạm timeout, báo giả `KubeAPIShortOutage`); `DemoAppDown` ân hạn 20 phút sau boot; watchdog tự xoá pod `Succeeded` sót sau tắt cụm; key OpenRouter mới cho Hermes (tới 04/03/2027), thử Hermes chỉ chạy Gemini (chạy được nhưng chậm 2–8 lần); Hermes hỏi RAM node dùng `kubectl top nodes` (6 request còn 2). Rút gọn docs sự cố w3 |
 
 ## 8. Sự cố đã gặp và cách xử lý
 
