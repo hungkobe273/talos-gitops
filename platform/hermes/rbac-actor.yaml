@@ -57,3 +57,62 @@ subjects:
   - kind: ServiceAccount
     name: hermes-actor
     namespace: hermes
+---
+# 04/12: traefik (Deployment, 2 replicas): restart, delete a failed pod.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hermes-actor
+  namespace: traefik
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, patch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hermes-actor
+  namespace: traefik
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hermes-actor
+subjects:
+  - kind: ServiceAccount
+    name: hermes-actor
+    namespace: hermes
+---
+# 04/12: keycloak (StatefulSet, 1 replica: a restart means SSO is down 1-2 min): restart, delete a failed pod.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hermes-actor
+  namespace: keycloak
+rules:
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    verbs: [get, list, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hermes-actor
+  namespace: keycloak
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hermes-actor
+subjects:
+  - kind: ServiceAccount
+    name: hermes-actor
+    namespace: hermes

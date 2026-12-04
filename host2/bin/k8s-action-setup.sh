@@ -14,7 +14,7 @@ LIB=/usr/local/lib/k8s-action
 ADMIN=/home/ngochung/talos-kvm/kubeconfig
 HERMES_ENV=/home/hermes/.hermes/.env
 APPROVERS="${APPROVERS:-*}"   # "*" = any group member (04/12); or comma-separated Telegram user ids
-ALLOWED_NS="${ALLOWED_NS:-demo}"
+ALLOWED_NS="${ALLOWED_NS:-demo,traefik,keycloak}"
 
 id "$U" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$VAR" --shell /usr/sbin/nologin "$U"
 # 711: hermes must pass through to inbox/ and status/ but not list it; audit.log stays 640.
@@ -27,6 +27,21 @@ install -d -m 750 -o root -g "$U" "$ETC"
 install -d -m 755 -o root -g root "$LIB"
 install -m 755 -o root -g root "$SRC/host2/bin/k8s-action-approver.py" "$LIB/k8s-action-approver.py"
 install -m 644 -o root -g root "$SRC/host2/systemd/k8s-action-approver.service" /etc/systemd/system/k8s-action-approver.service
+# audit.log: weekly, keep 8 compressed (about 2 months); copytruncate since the service keeps it open.
+cat > /etc/logrotate.d/k8s-action <<'LR'
+/var/lib/k8s-action/audit.log {
+    su k8s-action k8s-action
+    weekly
+    maxsize 5M
+    rotate 8
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
+LR
+chmod 644 /etc/logrotate.d/k8s-action
 
 # Chat = the Hermes group (first id of TELEGRAM_GROUP_ALLOWED_CHATS); not printed.
 chat=$(sed -n 's/^TELEGRAM_GROUP_ALLOWED_CHATS=//p' "$HERMES_ENV" | tail -1 | cut -d, -f1)
@@ -61,7 +76,12 @@ sleep 3
 # Checks (as hermes-actor)
 KA="kubectl --kubeconfig $ETC/kubeconfig"
 for ns in $(echo "$ALLOWED_NS" | tr ',' ' '); do
-  echo "$ns patch rollouts (expect yes):   $($KA auth can-i patch rollouts.argoproj.io -n "$ns" || true)"
+  case "$ns" in
+    demo)     r=rollouts.argoproj.io ;;
+    keycloak) r=statefulsets.apps ;;
+    *)        r=deployments.apps ;;
+  esac
+  echo "$ns patch $r (expect yes): $($KA auth can-i patch "$r" -n "$ns" || true)"
   echo "$ns delete pods (expect yes):      $($KA auth can-i delete pods -n "$ns" || true)"
   echo "$ns get secrets (expect no):       $($KA auth can-i get secrets -n "$ns" || true)"
   echo "$ns create pods/exec (expect no):  $($KA auth can-i create pods/exec -n "$ns" || true)"
@@ -69,5 +89,6 @@ done
 echo "kube-system delete pods (expect no): $($KA auth can-i delete pods -n kube-system || true)"
 echo "hermes can write inbox (expect yes): $(sudo -u hermes test -w "$VAR/inbox" && echo yes || echo no)"
 echo "hermes can read token (expect no):   $(sudo -u hermes test -r "$ETC/telegram-bot-token" && echo yes || echo no)"
+echo "logrotate config ok:                 $(logrotate -d /etc/logrotate.d/k8s-action >/dev/null 2>&1 && echo yes || echo no)"
 echo "service: $(systemctl is-active k8s-action-approver)"
 journalctl -u k8s-action-approver -n 3 --no-pager -o cat | grep -E '"event": "start"|Error|error' | sed -E 's/"chat": -?[0-9]+/"chat": <id>/'

@@ -1,6 +1,6 @@
 # Đề xuất: Hermes được làm một số việc, có người duyệt (04/12/2026)
 
-Trạng thái: **bước 1 xong 04/12** (namespace `demo`; thử restart demo-app qua group 13:36 đạt). Người duyệt: mọi thành viên group (Hưng chọn 04/12, `APPROVERS=*`); chỉ nhận bấm từ đúng group. Bối cảnh: [de-xuat-hermes-agent.md](de-xuat-hermes-agent.md).
+Trạng thái: **bước 1 xong 04/12** (namespace `demo`; chiều 04/12 mở thêm `traefik`, `keycloak` chỉ restart và xoá pod lỗi, `audit.log` xoay vòng bằng logrotate; thử restart demo-app qua group 13:36 đạt). Người duyệt: mọi thành viên group (Hưng chọn 04/12, `APPROVERS=*`); chỉ nhận bấm từ đúng group. Bối cảnh: [de-xuat-hermes-agent.md](de-xuat-hermes-agent.md).
 
 ## 1. Yêu cầu
 

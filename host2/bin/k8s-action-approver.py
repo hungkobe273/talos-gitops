@@ -116,7 +116,13 @@ def plan(req):
                      "-p", json.dumps({"spec": {"restartAt": ts}})], f"Rollout {ns}/{name}")
         if get_json(ns, "deployment", name) is not None:
             return (["-n", ns, "rollout", "restart", "deployment/" + name], f"Deployment {ns}/{name}")
-        raise ValueError(f"không có Rollout hay Deployment {ns}/{name}")
+        sts = get_json(ns, "statefulset", name)
+        if sts is not None:
+            desc = f"StatefulSet {ns}/{name}"
+            if (sts.get("spec") or {}).get("replicas", 1) <= 1:
+                desc += " (1 bản sao: dịch vụ gián đoạn trong lúc khởi động lại)"
+            return (["-n", ns, "rollout", "restart", "statefulset/" + name], desc)
+        raise ValueError(f"không có Rollout, Deployment hay StatefulSet {ns}/{name}")
     if action == "delete-pod":
         pod = get_json(ns, "pod", name)
         if pod is None:
