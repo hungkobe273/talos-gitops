@@ -27,7 +27,10 @@ STATUS = os.path.join(BASE, "status")
 AUDIT = os.path.join(BASE, "audit.log")
 CRED = os.environ.get("CREDENTIALS_DIRECTORY", "/etc/k8s-action")
 CHAT_ID = int(os.environ["TG_CHAT_ID"])
-APPROVERS = {int(x) for x in os.environ.get("APPROVERS", "").split(",") if x.strip()}
+# "*" = any member of the group (04/12: Hung chose open approval). Otherwise Telegram user ids.
+_appr = [x.strip() for x in os.environ.get("APPROVERS", "").split(",") if x.strip()]
+ANY_MEMBER = "*" in _appr
+APPROVERS = {int(x) for x in _appr if x != "*"}
 ALLOWED_NS = {x.strip() for x in os.environ.get("ALLOWED_NS", "demo").split(",") if x.strip()}
 EXPIRE_SEC = int(os.environ.get("EXPIRE_SEC", "600"))
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
@@ -75,8 +78,12 @@ def tg(method, **params):
         with urllib.request.urlopen(API + method, data=data, timeout=40) as r:
             body = json.load(r)
     except urllib.error.HTTPError as e:
-        body = json.load(e)
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        try:
+            body = json.load(e)
+        except ValueError:  # e.g. an HTML 502 page
+            print(f"telegram {method}: HTTP {e.code}", file=sys.stderr, flush=True)
+            return None
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
         print(f"telegram {method}: {e.__class__.__name__}", file=sys.stderr, flush=True)
         return None
     if not body.get("ok"):
@@ -86,8 +93,11 @@ def tg(method, **params):
 
 
 def kubectl(*args, timeout=30):
-    p = subprocess.run(["kubectl", "--kubeconfig", KUBECONFIG, "--request-timeout=20s", *args],
-                       capture_output=True, text=True, timeout=timeout)
+    try:
+        p = subprocess.run(["kubectl", "--kubeconfig", KUBECONFIG, "--request-timeout=20s", *args],
+                           capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, f"kubectl timed out after {timeout}s"
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
@@ -198,8 +208,11 @@ def on_callback(cb):
     req = pending.get(rid)
     if chat != CHAT_ID or req is None or verb not in ("ok", "no"):
         tg("answerCallbackQuery", callback_query_id=cb["id"], text="Yêu cầu không còn hiệu lực")
+        if chat == CHAT_ID and cb.get("message", {}).get("message_id"):  # drop stale buttons
+            tg("editMessageReplyMarkup", chat_id=CHAT_ID, message_id=cb["message"]["message_id"],
+               reply_markup={"inline_keyboard": []})
         return
-    if user.get("id") not in APPROVERS:
+    if not ANY_MEMBER and user.get("id") not in APPROVERS:
         log("not_allowed", id=rid, user_id=user.get("id"), user=who)
         tg("answerCallbackQuery", callback_query_id=cb["id"], text="Bạn không có quyền duyệt")
         return
@@ -211,6 +224,16 @@ def on_callback(cb):
         finish(req, f"Từ chối bởi {who}.")
         return
     tg("answerCallbackQuery", callback_query_id=cb["id"], text="Đang chạy")
+    # Check again now: up to EXPIRE_SEC passed since posting (a StatefulSet pod keeps its name
+    # and may be healthy again). Run the freshly planned command, refuse if no longer valid.
+    try:
+        argv, _ = plan(req)
+    except Exception as e:  # noqa: BLE001
+        log("stale", id=rid, by=who, by_id=user.get("id"), reason=str(e)[:200])
+        write_status(rid, "rejected", "lúc duyệt: " + str(e)[:200])
+        finish(req, f"Duyệt bởi {who} nhưng không chạy: {str(e)[:200]}")
+        return
+    req["argv"] = argv
     rc, out = kubectl(*req["argv"])
     out = out[-500:]
     log("executed", id=rid, by=who, by_id=user.get("id"), argv=req["argv"], rc=rc, output=out)
@@ -228,10 +251,26 @@ def expire():
             finish(req, "Hết hạn, không chạy.")
 
 
+def close_orphans():
+    """Requests left pending by a previous run can no longer be approved: mark them expired."""
+    for fn in os.listdir(STATUS):
+        if not fn.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(STATUS, fn), encoding="utf-8") as f:
+                st = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if st.get("state") == "pending":
+            write_status(fn[:-5], "expired", "approver khởi động lại, yêu cầu bị huỷ")
+            log("orphan_expired", id=fn[:-5])
+
+
 def main():
-    if not APPROVERS:
+    if not APPROVERS and not ANY_MEMBER:
         sys.exit("APPROVERS is empty")
-    log("start", chat=CHAT_ID, approvers=sorted(APPROVERS), ns=sorted(ALLOWED_NS), dry_run=DRY_RUN)
+    log("start", chat=CHAT_ID, approvers="*" if ANY_MEMBER else sorted(APPROVERS), ns=sorted(ALLOWED_NS), dry_run=DRY_RUN)
+    close_orphans()
     # Drop button presses queued while the service was down: those requests are gone.
     offset = None
     old = tg("getUpdates", timeout=0, allowed_updates=["callback_query"])

@@ -13,7 +13,7 @@ VAR=/var/lib/k8s-action
 LIB=/usr/local/lib/k8s-action
 ADMIN=/home/ngochung/talos-kvm/kubeconfig
 HERMES_ENV=/home/hermes/.hermes/.env
-APPROVERS="${APPROVERS:-8191675508}"   # Hung; add the mentor's Telegram user id comma-separated
+APPROVERS="${APPROVERS:-*}"   # "*" = any group member (04/12); or comma-separated Telegram user ids
 ALLOWED_NS="${ALLOWED_NS:-demo}"
 
 id "$U" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$VAR" --shell /usr/sbin/nologin "$U"

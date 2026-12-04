@@ -1,6 +1,6 @@
 # Đề xuất: Hermes được làm một số việc, có người duyệt (04/12/2026)
 
-Trạng thái: **bước 1 xong 04/12** (namespace `demo`; thử restart demo-app qua group 13:36 đạt). Người duyệt: Hưng; thêm anh khi có Telegram ID. Bối cảnh: [de-xuat-hermes-agent.md](de-xuat-hermes-agent.md).
+Trạng thái: **bước 1 xong 04/12** (namespace `demo`; thử restart demo-app qua group 13:36 đạt). Người duyệt: mọi thành viên group (Hưng chọn 04/12, `APPROVERS=*`); chỉ nhận bấm từ đúng group. Bối cảnh: [de-xuat-hermes-agent.md](de-xuat-hermes-agent.md).
 
 ## 1. Yêu cầu
 
@@ -25,7 +25,7 @@ Hermes (chỉ đọc)
   -> skill k8s-action: ghi yêu cầu vào /var/lib/k8s-action/pending/ (hành động, đối tượng, lý do)
   -> dịch vụ k8s-action-approver trên host2 (user riêng, không phải hermes)
        gửi tin vào group kèm nút Duyệt / Từ chối
-       chỉ nhận bấm từ ID trong danh sách (Hưng, anh)
+       nhận bấm từ mọi thành viên của group (APPROVERS=*), có thể đổi về danh sách ID
        quá 10 phút không ai bấm thì huỷ
   -> chạy bằng service account hermes-actor (quyền đúng các hành động dưới)
   -> báo kết quả vào group, ghi log
