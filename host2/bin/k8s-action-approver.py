@@ -154,6 +154,9 @@ def read_request(path):
            "ns": str(r.get("ns", "")),
            "name": str(r.get("name", "")),
            "reason": re.sub(r"[\x00-\x1f\x7f]", " ", str(r.get("reason", "")))[:300].strip()}
+    # Reply anchor: the asker's message, only if it was sent in our group.
+    src_msg, src_chat = str(r.get("src_msg", "")), str(r.get("src_chat", ""))
+    req["reply_to"] = int(src_msg) if src_msg.isdigit() and src_chat == str(CHAT_ID) else None
     if req["action"] not in ACTIONS:
         raise ValueError("hành động không có trong danh sách: " + req["action"][:40])
     if req["ns"] not in ALLOWED_NS:
@@ -188,9 +191,12 @@ def scan_inbox():
                 f"Lý do: {req['reason'] or '(không ghi)'}\n"
                 f"Lệnh: kubectl {' '.join(argv)}\n"
                 f"Hết hạn sau {EXPIRE_SEC // 60} phút.")
+        extra = {}
+        if req["reply_to"]:
+            extra["reply_parameters"] = {"message_id": req["reply_to"], "allow_sending_without_reply": True}
         msg = tg("sendMessage", chat_id=CHAT_ID, text=text, reply_markup={"inline_keyboard": [[
             {"text": "Duyệt", "callback_data": "ok:" + rid},
-            {"text": "Từ chối", "callback_data": "no:" + rid}]]})
+            {"text": "Từ chối", "callback_data": "no:" + rid}]]}, **extra)
         if not msg:
             log("post_failed", id=rid)
             write_status(rid, "error", "không gửi được tin Telegram")

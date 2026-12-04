@@ -33,8 +33,8 @@ case "$action" in restart|delete-pod|run-cronjob) ;; *) echo "REFUSED unknown ac
 
 id=$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')
 tmp="$BASE/inbox/.$id"
-/usr/bin/python3 -I -c 'import json,sys; json.dump({"action":sys.argv[2],"ns":sys.argv[3],"name":sys.argv[4],"reason":sys.argv[5][:300]}, open(sys.argv[1],"w",encoding="utf-8"),ensure_ascii=False)' \
-  "$tmp" "$action" "$ns" "$name" "$reason" || { echo "REFUSED could not write request"; exit 1; }
+/usr/bin/python3 -I -c 'import json,sys; json.dump({"action":sys.argv[2],"ns":sys.argv[3],"name":sys.argv[4],"reason":sys.argv[5][:300],"src_chat":sys.argv[6],"src_msg":sys.argv[7]}, open(sys.argv[1],"w",encoding="utf-8"),ensure_ascii=False)' \
+  "$tmp" "$action" "$ns" "$name" "$reason" "${HERMES_SESSION_CHAT_ID:-}" "${HERMES_SESSION_MESSAGE_ID:-}" || { echo "REFUSED could not write request"; exit 1; }
 chmod 644 "$tmp"; mv "$tmp" "$BASE/inbox/$id.json"
 echo "REQUEST $id $action $ns/$name"
 

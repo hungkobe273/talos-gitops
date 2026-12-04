@@ -1,7 +1,7 @@
 ---
 name: k8s-action
 description: Ask a human to approve one write action on the talos-kvm cluster (restart a Deployment or Argo Rollout, delete one failed pod, run a CronJob now). The request is posted to the Telegram group with Approve / Deny buttons and runs only after an approver presses Approve. Use when the user asks you to restart, delete a broken pod or re-run a job, or when a fix you found needs one of these actions.
-version: 1.1.1
+version: 1.2.0
 platforms: [linux]
 metadata:
   hermes:
@@ -22,7 +22,7 @@ metadata:
    Allowed namespaces: `demo` (all three actions), `traefik` and `keycloak` (restart, delete-pod; no run-cronjob). Restarting keycloak (1 replica) stops SSO for 1-2 minutes: say so in the reason. Anything else: say it is not allowed yet and give the command for a human.
 2. Run once with the terminal tool: `bash scripts/k8s-action.sh request <action> <namespace> <name> <reason>`. The reason is one short sentence in the user's language saying why (what you saw).
 3. Read the last line:
-   - `STATUS pending`: reply one short line only, e.g. "Đã gửi yêu cầu <id>, duyệt trên tin của Talos Action." Your reply often arrives after the approver's message and even after someone approved, so do not describe what will happen next and do not repeat the command. Stop; do not poll.
+   - `STATUS pending`: reply one short line only, e.g. "Đã gửi yêu cầu <id>." The approver already answered the user's message with the buttons, and your reply often arrives after someone approved, so do not describe what will happen next and do not repeat the command. Stop; do not poll.
    - `STATUS rejected`: quote the reason after `|` (for example the pod is Running, or the namespace is not allowed).
    - `STATUS unknown`: the approver service did not answer; say so.
 4. If the user later asks whether it ran: `bash scripts/k8s-action.sh status <id>` once, and report `done`, `failed`, `denied` or `expired` with the detail.
