@@ -11,6 +11,7 @@
 #
 # Chay tren host2, user ngochung:  talos-cluster-stop.sh        (tat ca cum)
 #                                  talos-cluster-stop.sh --drain-only   (chi thu workload ve 0, khong tat VM)
+#                                  tat xong cum thi hoi "tat host2? [y/N]" (04/12; can ssh -t). --poweroff = yes, --no-poweroff = no
 #                                  them --skip-backup-check de bo buoc kiem backup (chi khi chap nhan mat backup ngay)
 # Buoc -1 (12/11): neu hom nay chua co lan talos-etcd-backup.service thanh cong thi script tu chay backup (sudo -n),
 # backup loi thi KHONG tat. Ly do: toi 10/11 cum tat truoc 16:45 ma chua backup tay, timer 16:45 loi, mat backup ca ngay.
@@ -24,12 +25,14 @@ WORKLOADS="monitoring|monitoring|deploy/kps-grafana vault|vault|sts/vault"
 DETACH_TIMEOUT=180
 ts() { date +%T; }
 say() { echo "$(ts) $*"; }
-DRAIN_ONLY=0; SKIP_BACKUP=0
+DRAIN_ONLY=0; SKIP_BACKUP=0; POWEROFF=ask
 for a in "$@"; do
   case $a in
     --drain-only) DRAIN_ONLY=1 ;;
     --skip-backup-check) SKIP_BACKUP=1 ;;
-    *) say "tham so la: $a (dung: [--drain-only] [--skip-backup-check])"; exit 2 ;;
+    --poweroff) POWEROFF=1 ;;
+    --no-poweroff) POWEROFF=0 ;;
+    *) say "tham so la: $a (dung: [--drain-only] [--skip-backup-check] [--poweroff|--no-poweroff])"; exit 2 ;;
   esac
 done
 
@@ -122,5 +125,25 @@ talosctl -n 10.10.10.11 shutdown --force --wait=false >/dev/null 2>&1
 wait_off cp1 && say "cp1 shut off" || say "CANH BAO: cp1 chua shut off sau 200 s"
 say "tat w1, w2"
 for n in 10.10.10.21 10.10.10.22; do talosctl -e $n -n $n shutdown --force --wait=false >/dev/null 2>&1; done
-wait_off w1 w2 && say "w1, w2 shut off" || say "CANH BAO: worker chua shut off sau 200 s"
+vms_off=1
+wait_off cp1 w1 w2 && say "w1, w2 shut off" || { vms_off=0; say "CANH BAO: VM chua shut off sau 200 s"; }
 $V list --all
+
+# 4 (04/12). Tat host2. Chi khi ca 3 VM da shut off va khong con VM nao khac dang chay. Hen 1 phut de lenh ssh
+# kip tra ve; huy trong 1 phut do: ssh kvm-host2 'sudo shutdown -c'. Sang hom sau Hung bat host2 bang tay.
+if [[ $POWEROFF == ask ]]; then
+  if [[ -r /dev/tty ]] && read -rp "$(ts) tat host2? [y/N] " ans </dev/tty 2>/dev/null; then
+    [[ $ans =~ ^[yY] ]] && POWEROFF=1 || POWEROFF=0
+  else
+    say "khong co terminal de hoi (chay ssh -t), giu host2 chay"; POWEROFF=0
+  fi
+fi
+(( POWEROFF )) || { say "giu host2 chay"; exit 0; }
+running=$($V list --name --state-running 2>/dev/null | grep -v '^$' | tr '
+' ' ')
+if (( vms_off )) && [[ -z $running ]]; then
+  sudo -n shutdown -h +1 "talos-cluster-stop: tat host2" >/dev/null 2>&1     && say "host2 se tat sau 1 phut (huy: sudo shutdown -c)"     || say "LOI: khong hen tat duoc host2"
+else
+  say "KHONG tat host2: VM con chay: ${running:-?}"
+  exit 1
+fi
