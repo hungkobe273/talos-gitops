@@ -9,7 +9,10 @@ spec:
     - name: demo-app
       rules:
         - alert: DemoAppDown
-          expr: sum(up{namespace="demo", service="demo-app"}) == 0 or absent(up{namespace="demo", service="demo-app"})
+          # 04/12: 20 min grace after cp1 boot (cold start 08:14, fired once before 08:27 while pods came up).
+          expr: |
+            (sum(up{namespace="demo", service="demo-app"}) == 0 or absent(up{namespace="demo", service="demo-app"}))
+            and on () (time() - max(node_boot_time_seconds{instance="10.10.10.11:9100"})) > 1200
           for: 1m
           labels:
             severity: critical

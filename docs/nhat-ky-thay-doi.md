@@ -12,6 +12,7 @@ Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đâ
 | Prometheus sau khi hạ request 600Mi: không OOM, restart 2 (đều do tắt cụm); RAM max 20 phút đầu 471Mi, 08:27 483Mi, dưới request | Kiểm 0af473a | – |
 | 4 mục ignore CVE nginx (gcp-tools tunnel-proxy) gia hạn 11/12 -> 31/12: Docker Hub chưa có `nginx-unprivileged:1.30.7-alpine-slim` (404, mới nhất nhánh 1.31 là 1.31.7) | Hạn 11/12 | xem commit |
 | Rút gọn docs public về sự cố w3: bỏ chi tiết cách nhận diện và phép thử gói (`bao-cao-su-co-w3.md` còn tóm tắt, ảnh hưởng, cách nối hiện tại), sửa câu nguyên nhân trong `bao-cao.md`, `kien-truc.md`, nhật ký 01/12, comment `kubespan-wstunnel.service` và `network.tf` (chỉ comment, Terraform không đổi). Bản cũ vẫn còn trong lịch sử Git | Repo public | xem commit |
+| `DemoAppDown` thêm ân hạn 20 phút sau khi cp1 boot (`time() - node_boot_time_seconds > 1200`), giữ `for: 1m`, severity critical. Sáng nay cp1 boot 08:14:29, alert bật trước 08:27 lúc pod demo đang lên. Thử 08:36 với điều kiện giả lỗi: vẫn bật. Lưu ý: thiếu metric node-exporter cp1 thì alert không bật | Báo giả khi khởi động lạnh | xem commit |
 | `bao-cao.md`: thêm dòng 02–04/12 và mục 10 "Hạn cần theo dõi" (OpenRouter 17/12, CVE 31/12, `ghcr-pull` 13/01/2027, trial GCP 22/01/2027) | Gom hạn một chỗ | xem commit |
 
 ## 03/12/2026
