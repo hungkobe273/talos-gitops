@@ -329,6 +329,22 @@ oos_reconcile() {
   done
 }
 
+# 04/12: tat cum de lai pod Succeeded cua ReplicaSet (traefik 03/12; argocd-server, applicationset,
+# argo-rollouts, longhorn-global-manager 04/12). Deployment da tao pod moi, pod cu khong bao gio chay lai,
+# chi lam nhieu "kubectl get pods" va cau tra loi cua Hermes. Xoa sau boot grace (kubelet da cap nhat phase).
+# Chi pod Succeeded co owner ReplicaSet; pod cua Job de Job tu don (history limit). Chi ghi log.
+stale_rs_pods() {
+  local list ns name n=0
+  list=$(kk get pods -A --field-selector=status.phase=Succeeded     -o jsonpath='{range .items[?(@.metadata.ownerReferences[0].kind=="ReplicaSet")]}{.metadata.namespace}{" "}{.metadata.name}{"
+"}{end}' 2>/dev/null) || return 0
+  while read -r ns name; do
+    [[ -n $name ]] || continue
+    if [[ $DRY_RUN == 1 ]]; then log "DRY_RUN: se xoa pod Succeeded $ns/$name"; continue; fi
+    kk -n "$ns" delete pod "$name" --wait=false >/dev/null 2>&1 && { log "da xoa pod Succeeded $ns/$name"; n=$((n+1)); }
+  done <<<"$list"
+  (( n == 0 )) || log "stale_rs_pods: da xoa $n pod"
+}
+
 # 10/11: Vault dung vai phut (chuyen Longhorn) thi ClusterSecretStore loi InvalidProviderConfig. ESO v2.14 thu lai
 # theo cap so nhan cua controller-runtime (toi ~16 phut), refreshInterval khong ap khi dang loi, khong co flag de
 # chinh. Annotate store thi ESO reconcile ngay. Chi annotate khi vault-0 da Ready (unsealed) ma store van khong Ready,
@@ -418,6 +434,7 @@ if run_check api chk_api; then
   run_check nodes chk_nodes || true
   run_check w3_tunnel chk_w3_tunnel || true
   oos_reconcile apply || true
+  stale_rs_pods || true
   run_check paused chk_paused || true
   run_check prometheus chk_prometheus || true
   run_check grafana_dash chk_grafana_dash || true
