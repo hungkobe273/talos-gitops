@@ -20,7 +20,7 @@ Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch v�
   - giám sát bằng Prometheus/Grafana/VictoriaLogs, cảnh báo về Telegram;
   - trợ lý AI chỉ đọc (Hermes) trả lời trong group Telegram.
 - **Hạ tầng Google Cloud** quản lý bằng Terraform (`infra/gcp`), không sửa tay trên Console.
-- **Sự cố w3 (23/11–01/12) đã khắc phục:** WireGuard từ mạng lab ra Internet không ổn định; từ 01/12 KubeSpan tới w3 đi trong HTTPS qua jenkins-1. Chi tiết ở [bao-cao-su-co-w3.md](bao-cao-su-co-w3.md).
+- **Sự cố w3 (23/11–01/12) đã khắc phục:** WireGuard từ mạng lab ra Internet không ổn định; từ 01/12 KubeSpan tới w3 đi qua tunnel TLS qua jenkins-1. Chi tiết ở [bao-cao-su-co-w3.md](bao-cao-su-co-w3.md).
 - **Giới hạn lớn nhất về phần cứng:** cả cụm dùng một ổ HDD. Khởi động lạnh mất khoảng 8 phút.
 
 ## 1. Mục tiêu
@@ -197,7 +197,8 @@ push code (talos-demo-app)
 | 16–22/11 | Nâng Kubernetes 1.37.2, Keycloak 26.8.2, Traefik 3.7.18, Vault 2.2.2. Thu hẹp scope token Keycloak. Hermes Agent: đề xuất, cài, 5 skill, review độc lập. descheduler-w3 |
 | 23–27/11 | Nâng Argo CD 3.6.2. Sự cố w3 (KubeSpan) bắt đầu 23/11. Talos v1.14.7 cả 4 node, hết CVE brotli của flannel. Hermes qua Telegram |
 | 30/11 | Bộ lọc endpoint KubeSpan trên w3. VictoriaLogs về w2. metrics-server. CRD VolumeSnapshot. Skill báo cáo log hằng ngày. Bắt đầu cắt chuỗi Prometheus |
-| 01/12 | Argo CD bỏ thêm chuỗi metric. Tìm ra nguyên nhân sự cố w3: WireGuard từ mạng lab ra Internet không ổn định; khắc phục bằng KubeSpan qua HTTPS (wstunnel, jenkins-1) ([bao-cao-su-co-w3.md](bao-cao-su-co-w3.md)) |
+| 01/12 | Argo CD bỏ thêm chuỗi metric. Khắc phục sự cố w3: KubeSpan đi qua tunnel TLS qua jenkins-1 (wstunnel) ([bao-cao-su-co-w3.md](bao-cao-su-co-w3.md)) |
+| 02–04/12 | Tunnel w3 tự lên sau khởi động lạnh (3 lần). Prometheus bớt chuỗi (head khoảng 74 nghìn), request RAM 704Mi -> 600Mi, không OOM. Hermes: MCP Kubernetes chỉ đọc, skill `k8s-pod-logs` (che IP, secret), fallback Gemini khi OpenRouter lỗi; bỏ ý dùng 9router. Gia hạn 4 CVE nginx tới 31/12 |
 
 ## 8. Sự cố đã gặp và cách xử lý
 
@@ -216,7 +217,7 @@ push code (talos-demo-app)
 | 13/11 | Nâng Talos w1: demo-app ngừng 17 phút | PDB cho demo-app, Kyverno 2 bản, descheduler |
 | 13/11 | Nâng Talos cp1: Vault treo 18 phút (engine volume Longhorn chết) | Longhorn tự xoá pod StatefulSet khi volume tách bất thường; mở Telegram khi bảo trì |
 | 23/11 | host2 không tắt cuối tuần (khả năng mất điện), đồng hồ mất giờ | Đồng bộ lại giờ; kiểm giờ là bước đầu mỗi sáng |
-| 23/11–01/12 | w3 mất KubeSpan, NotReady | Nguyên nhân: WireGuard từ mạng lab ra Internet không ổn định. Khắc phục 01/12: KubeSpan đi trong HTTPS qua jenkins-1. Chi tiết: [bao-cao-su-co-w3.md](bao-cao-su-co-w3.md) |
+| 23/11–01/12 | w3 mất KubeSpan, NotReady | Khắc phục 01/12: KubeSpan đi qua tunnel TLS qua jenkins-1. Chi tiết: [bao-cao-su-co-w3.md](bao-cao-su-co-w3.md) |
 
 ## 9. Giới hạn hiện tại
 
@@ -226,3 +227,12 @@ push code (talos-demo-app)
 - **Phụ thuộc Internet qua portal công ty:** mất mạng thì Vault không unseal, Keycloak không vào DB, Argo CD không đọc Git.
 - **w3 phụ thuộc đường hầm qua jenkins-1:** jenkins-1 tắt hoặc tunnel rớt là w3 mất kết nối. Prometheus ghim trên w3 nên không có metric khi w3 mất; khi đó pod ưu tiên w3 dồn về w1/w2 (RAM request tới 98 %).
 - **Log dịch vụ Talos** (etcd, kubelet) chỉ nằm trong RAM node, giữ khoảng 45 phút.
+
+## 10. Hạn cần theo dõi
+
+| Hạn | Việc | Làm gì khi tới hạn |
+|---|---|---|
+| 17/12/2026 | Key OpenRouter của Hermes hết hạn | Gemini đã là fallback; quyết định tạo key mới hay để Gemini làm chính |
+| 31/12/2026 | 4 CVE nginx-unprivileged 1.30.6 (gcp-tools) và các CVE gia hạn trong `platform/image-scan/image-scan.yaml` | Đổi tag khi có 1.30.7-alpine-slim, không thì xét lại |
+| 13/01/2027 | Token `ghcr-pull` | Tạo token mới, cập nhật Sealed Secret |
+| 22/01/2027 | Hết trial Google Cloud (300 USD) | Từ đây là tiền thật; xem lại w3, jenkins-1, GitLab, SonarQube |
