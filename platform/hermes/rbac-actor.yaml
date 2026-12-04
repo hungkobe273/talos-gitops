@@ -1,0 +1,59 @@
+# hermes-actor (04/12/2026, docs/de-xuat-hermes-hanh-dong.md): runs the few write actions a human
+# approved in Telegram. Used only by k8s-action-approver on host2; Hermes never holds this token.
+# Step 1: namespace demo only. More namespaces = one more Role + RoleBinding pair, never a ClusterRole.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hermes-actor
+  namespace: hermes
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: hermes-actor-token
+  namespace: hermes
+  annotations:
+    kubernetes.io/service-account.name: hermes-actor
+type: kubernetes.io/service-account-token
+---
+# restart = patch deployment or rollout; delete one failed pod; create job --from=cronjob (reads the cronjob).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hermes-actor
+  namespace: demo
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, patch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list]
+  # demo-app is an Argo Rollout: restart = patch spec.restartAt.
+  - apiGroups: [argoproj.io]
+    resources: [rollouts]
+    verbs: [get, list, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, delete]
+  - apiGroups: [batch]
+    resources: [cronjobs]
+    verbs: [get, list]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hermes-actor
+  namespace: demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hermes-actor
+subjects:
+  - kind: ServiceAccount
+    name: hermes-actor
+    namespace: hermes

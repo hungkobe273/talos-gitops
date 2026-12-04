@@ -1,0 +1,32 @@
+# /etc/systemd/system/k8s-action-approver.service (04/12/2026, docs/de-xuat-hermes-hanh-dong.md)
+# Installed by host2/bin/k8s-action-setup.sh. Values in /etc/k8s-action/env (TG_CHAT_ID, APPROVERS, ALLOWED_NS).
+# Stop everything at once: sudo systemctl disable --now k8s-action-approver
+[Unit]
+Description=Telegram approval for Hermes cluster actions (hermes-actor)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=k8s-action
+Group=k8s-action
+ExecStart=/usr/bin/python3 -I /usr/local/lib/k8s-action/k8s-action-approver.py
+EnvironmentFile=/etc/k8s-action/env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+LoadCredential=telegram-bot-token:/etc/k8s-action/telegram-bot-token
+LoadCredential=kubeconfig:/etc/k8s-action/kubeconfig
+Restart=on-failure
+RestartSec=30
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/k8s-action
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
