@@ -36,6 +36,10 @@ for a in "$@"; do
   esac
 done
 
+V0="virsh -c qemu:///system"
+already_off=1
+for vm in cp1 w1 w2; do [[ $($V0 domstate "$vm" 2>/dev/null) == "shut off" ]] || already_off=0; done
+
 # -1. Backup ngay truoc khi tat (phai lam TRUOC khi thu Vault ve 0, vi snapshot Vault can Vault dang chay)
 # 12/11: truoc day chi can "hom nay co backup" -> ban backup tay buoi sang du qua cong, chieu tat cum khong backup
 # lai, moi thay doi trong ngay chi con tren HDD host2. Nay: phai co lan backup thanh cong trong BACKUP_FRESH_MIN
@@ -47,7 +51,9 @@ backup_ok_recent() {  # doc journal vao bien roi moi grep (grep -q trong pipe co
   grep -q '^Finished talos-etcd-backup.service' <<<"$out"
 }
 latest_bundle() { ls -t "$HOME"/talos-kvm/offsite/*.gpg 2>/dev/null | head -1 | xargs -r basename; }
-if (( SKIP_BACKUP )); then
+if (( already_off )); then
+  say "cp1, w1, w2 da tat san: bo qua backup, drain, tat VM"
+elif (( SKIP_BACKUP )); then
   say "CANH BAO: --skip-backup-check, bo qua backup truoc khi tat"
 elif backup_ok_recent; then
   say "backup trong ${BACKUP_FRESH_MIN} phut gan nhat: OK ($(latest_bundle))"
@@ -65,6 +71,7 @@ else
   fi
 fi
 
+if (( ! already_off )); then
 # 0. Kiem: moi PVC longhorn deu thuoc mot workload trong danh sach (them app moi co Longhorn thi phai them vao day)
 known="monitoring/grafana-longhorn vault/data-vault-0 vault/audit-vault-0"
 for pvc in $($K get pvc -A -o jsonpath='{range .items[?(@.spec.storageClassName=="longhorn")]}{.metadata.namespace}/{.metadata.name}{" "}{end}'); do
@@ -129,10 +136,14 @@ vms_off=1
 wait_off cp1 w1 w2 && say "w1, w2 shut off" || { vms_off=0; say "CANH BAO: VM chua shut off sau 200 s"; }
 $V list --all
 
+else
+  vms_off=1
+fi
+
 # 4 (04/12). Tat host2. Chi khi ca 3 VM da shut off va khong con VM nao khac dang chay. Hen 1 phut de lenh ssh
 # kip tra ve; huy trong 1 phut do: ssh kvm-host2 'sudo shutdown -c'. Sang hom sau Hung bat host2 bang tay.
 if [[ $POWEROFF == ask ]]; then
-  if [[ -r /dev/tty ]] && read -rp "$(ts) tat host2? [y/N] " ans </dev/tty 2>/dev/null; then
+  if [[ -r /dev/tty ]] && read -rp "$(ts) tat host2? [y/N] " ans </dev/tty; then
     [[ $ans =~ ^[yY] ]] && POWEROFF=1 || POWEROFF=0
   else
     say "khong co terminal de hoi (chay ssh -t), giu host2 chay"; POWEROFF=0
