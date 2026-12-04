@@ -1,6 +1,6 @@
 # Đề xuất: Hermes được làm một số việc, có người duyệt (04/12/2026)
 
-Trạng thái: **đề xuất, chưa làm.** Bối cảnh: [de-xuat-hermes-agent.md](de-xuat-hermes-agent.md).
+Trạng thái: **bước 1 xong 04/12** (namespace `demo`; thử restart demo-app qua group 13:36 đạt). Người duyệt: Hưng; thêm anh khi có Telegram ID. Bối cảnh: [de-xuat-hermes-agent.md](de-xuat-hermes-agent.md).
 
 ## 1. Yêu cầu
 
