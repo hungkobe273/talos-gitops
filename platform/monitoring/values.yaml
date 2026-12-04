@@ -60,6 +60,10 @@ defaultRules:
 
 prometheus:
   prometheusSpec:
+    # 04/12: global timeout 10s -> 25s (interval 30s). apiserver /metrics (~77k samples) crosses the
+    # w3 tunnel and hit 10s timeouts 08:31-08:37, firing KubeAPIShortOutage with no apiserver restart.
+    # Chart 92.2.0 has no per-ServiceMonitor scrapeTimeout for apiserver.
+    scrapeTimeout: 25s
     # On w3 (GCP worker over KubeSpan, 30/10, docs/luu-tru/ke-hoach-w3-gcp.md): frees 752Mi on w1 (97%).
     # Scrapes by pod IP and discovers targets via the API (TCP), so the KubeSpan path is enough.
     # w3 stops at 17:15 with its GCP schedule: if the cluster stays up overnight, Prometheus is
