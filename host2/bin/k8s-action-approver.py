@@ -206,7 +206,7 @@ def scan_inbox():
             continue
         req.update(argv=argv, what=what, text=text, message_id=msg["message_id"], posted_at=time.time())
         pending[rid] = req
-        log("posted", id=rid, action=req["action"], ns=req["ns"], name=req["name"], reason=req["reason"], src=req["src"])
+        log("posted", id=rid, action=req["action"], ns=req["ns"], name=req["name"], reason=req["reason"], src=req["src"], reply_to=req["reply_to"], message_id=msg["message_id"], replied="reply_to_message" in msg)
         write_status(rid, "pending", "chờ duyệt trong group")
 
 
