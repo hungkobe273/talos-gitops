@@ -232,7 +232,7 @@ push code (talos-demo-app)
 
 | Hạn | Việc | Làm gì khi tới hạn |
 |---|---|---|
-| 17/12/2026 | Key OpenRouter của Hermes hết hạn | Gemini đã là fallback; quyết định tạo key mới hay để Gemini làm chính |
 | 31/12/2026 | 4 CVE nginx-unprivileged 1.30.6 (gcp-tools) và các CVE gia hạn trong `platform/image-scan/image-scan.yaml` | Đổi tag khi có 1.30.7-alpine-slim, không thì xét lại |
 | 13/01/2027 | Token `ghcr-pull` | Tạo token mới, cập nhật Sealed Secret |
 | 22/01/2027 | Hết trial Google Cloud (300 USD) | Từ đây là tiền thật; xem lại w3, jenkins-1, GitLab, SonarQube |
+| 04/03/2027 | Key OpenRouter của Hermes (`hermes-host2-2`, tạo 04/12, hạn mức 0 USD) hết hạn | Tạo key mới bằng `set-openrouter-key.sh`, restart gateway; Gemini là dự phòng |
