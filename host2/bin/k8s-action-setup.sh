@@ -17,7 +17,8 @@ APPROVERS="${APPROVERS:-8191675508}"   # Hung; add the mentor's Telegram user id
 ALLOWED_NS="${ALLOWED_NS:-demo}"
 
 id "$U" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$VAR" --shell /usr/sbin/nologin "$U"
-install -d -m 750 -o "$U" -g "$U" "$VAR"
+# 711: hermes must pass through to inbox/ and status/ but not list it; audit.log stays 640.
+install -d -m 711 -o "$U" -g "$U" "$VAR"
 # inbox: hermes (group) may create files but not list or read others'; sticky bit.
 install -d -m 1730 -o "$U" -g hermes "$VAR/inbox"
 # status: written by the service, readable by hermes (setgid keeps group hermes on new files).
