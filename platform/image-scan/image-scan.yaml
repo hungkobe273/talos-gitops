@@ -67,18 +67,6 @@ data:
       - id: GHSA-hq85-5cpj-mr62
         statement: "uv in longhorn-instance-manager v1.13.0. Same as above; uv is not in PATH and never runs. Extended to 31/12."
         expired_at: 2026-12-31
-      - id: CVE-2026-113425
-        statement: "Use-after-free in the mail proxy module. nginx-unprivileged 1.30.6 in gcp-tools tunnel-proxy. Fixed in nginx 1.30.7/1.31.9, no nginxinc image with it yet (checked 20/11, 04/12). The proxy config has plain HTTP listen + proxy_pass only: no mail, http2, http3 or ssl. Bump the tag when 1.30.7-alpine-slim exists."
-        expired_at: 2026-12-31
-      - id: CVE-2026-121810
-        statement: "Use-after-free in HTTP/3. nginx-unprivileged 1.30.6 in gcp-tools tunnel-proxy. Fixed in nginx 1.30.7/1.31.9, no nginxinc image with it yet (checked 20/11, 04/12). The proxy config has plain HTTP listen + proxy_pass only: no mail, http2, http3 or ssl. Bump the tag when 1.30.7-alpine-slim exists."
-        expired_at: 2026-12-31
-      - id: CVE-2026-123007
-        statement: "Memory corruption in HTTP/2 flow control. nginx-unprivileged 1.30.6 in gcp-tools tunnel-proxy. Fixed in nginx 1.30.7/1.31.9, no nginxinc image with it yet (checked 20/11, 04/12). The proxy config has plain HTTP listen + proxy_pass only: no mail, http2, http3 or ssl. Bump the tag when 1.30.7-alpine-slim exists."
-        expired_at: 2026-12-31
-      - id: CVE-2026-123633
-        statement: "Use-after-free in HTTP/2. nginx-unprivileged 1.30.6 in gcp-tools tunnel-proxy. Fixed in nginx 1.30.7/1.31.9, no nginxinc image with it yet (checked 20/11, 04/12). The proxy config has plain HTTP listen + proxy_pass only: no mail, http2, http3 or ssl. Bump the tag when 1.30.7-alpine-slim exists."
-        expired_at: 2026-12-31
   scan.sh: |
     #!/bin/sh
     # One failed pull must not hide the other results: only CRITICAL (exit 10) fails the Job.
