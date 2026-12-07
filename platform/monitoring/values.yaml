@@ -466,6 +466,11 @@ kube-state-metrics:
       memory: 96Mi         # 29/10: p95 78Mi
     limits:
       memory: 192Mi
+  # 07/12: /livez of KSM calls the apiserver; from w3 that goes through the tunnel, slow at cold start and
+  # 04/12 10-12h, so the default (5 s x 3) killed it 20 times in 5 days. Tolerate ~2 min of a slow API.
+  livenessProbe:
+    timeoutSeconds: 10
+    failureThreshold: 12
 prometheus-node-exporter:
   # 06/11: DaemonSet, must not be a preemption victim (recreated on the same node anyway; see velero nodeAgent).
   priorityClassName: system-node-critical
