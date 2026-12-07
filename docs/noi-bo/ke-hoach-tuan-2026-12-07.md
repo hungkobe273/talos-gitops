@@ -13,8 +13,8 @@ Lab `talos-kvm`. Mỗi ngày: bật host2, đăng nhập portal, kiểm sáng; c
 | Ngày | Giờ Hưng | Việc chính |
 |---|---|---|
 | T2 07/12 | Cả ngày | Kiểm sáng sau khởi động lạnh (5 mục), quyết rule `KubeAPIShortOutage`; Hermes: kiểm approver, thử restart demo qua Telegram; kế hoạch tuần |
-| T3 08/12 | Sáng tới 10:45, chiều tới 15:30 | Kiểm Docker Hub tag nginx 1.31.9/1.30.7; nếu có: Trivy trên laptop, đổi tag `gcp-tools` tunnel-proxy, bỏ 4 mục ignore. Ghi việc còn lại của Hermes (orphans, timeout) |
-| T4 09/12 | Sáng | Hermes: xử lý một việc còn lại từ T2 (ưu tiên timeout duyệt) |
+| T3 08/12 | Sáng tới 10:45, chiều tới 15:30 | Kiểm sáng: KSM không còn restart lúc khởi động lạnh, `KubeAPIShortOutage` không bật, image-scan 09:45 `critical_images=0`. (nginx, orphans, timeout Hermes đã xong 07/12) |
+| T4 09/12 | Sáng | Hermes: tin trùng phải hỏi "tạo yêu cầu mới?" (SOUL.md); cân nhắc supergroup để tin duyệt trả lời vào tin gốc |
 | T5 10/12 | Sáng tới 10:45, chiều tới 15:30 | Kiểm lại nginx và Longhorn release; nếu nginx vẫn chưa có: chọn giữa gia hạn ignore (ghi lý do) hoặc build image nginx từ nguồn đã vá |
 | T6 11/12 | Cả ngày | Nếu Longhorn 1.13.1 ra: soạn `ke-hoach-longhorn-1.13.1.md` (chưa nâng). Tổng kết tuần vào `bao-cao.md` |
 
