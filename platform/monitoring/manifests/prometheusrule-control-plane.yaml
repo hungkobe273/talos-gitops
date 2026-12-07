@@ -47,9 +47,12 @@ spec:
             description: "KCM va scheduler restart khi mat lease (apiserver hoac etcd cham). kubectl -n kube-system get pod -o wide | grep -E 'apiserver|controller|scheduler'"
         # KubeAPIDown cua kps can 15 phut; su co that chi 15 s - 1 phut. min_over_time 5m giu tin hieu du lau de
         # for 2m ban, nhung 1 scrape hong le (30 s) khong du vi can ca 5 phut co it nhat 1 mau 0.
+        # 07/12: doi sang "it nhat 3 lan hong trong 5 phut". Scrape /metrics apiserver qua tunnel cham 25 s luc
+        # cold start (07/12 08:47) va 5-10 s rai rac (02-04/12), moi lan chi 1 mau 0 nhung rule cu van ban.
+        # So mau trong 5m tru tong up = so lan hong; khong can subquery.
         - alert: KubeAPIShortOutage
-          expr: min_over_time(up{job="apiserver"}[5m]) == 0
-          for: 2m
+          expr: count_over_time(up{job="apiserver"}[5m]) - sum_over_time(up{job="apiserver"}[5m]) >= 3
+          for: 1m
           labels:
             severity: critical
           annotations:
