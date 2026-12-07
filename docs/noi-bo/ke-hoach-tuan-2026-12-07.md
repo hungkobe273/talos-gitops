@@ -6,7 +6,7 @@ Lab `talos-kvm`. Mỗi ngày: bật host2, đăng nhập portal, kiểm sáng; c
 
 | Hạn | Việc | Ghi chú |
 |---|---|---|
-| 31/12 | 6 mục ignore CVE trong `platform/image-scan/image-scan.yaml` | nginx: bản vá là 1.30.7/1.31.9; 07/12 mới có 1.31.7 (chưa vá). Longhorn 1.13.1 chưa ra (mới nhất 1.12.2, 1.10.5) |
+| 31/12 | 2 mục ignore CVE Longhorn trong `platform/image-scan/image-scan.yaml` | nginx xong 07/12 (1.31.7). Longhorn 1.13.1 chưa ra (mới nhất 1.12.2, 1.10.5) |
 
 ## Lịch
 
