@@ -1,0 +1,35 @@
+# 08/12: thay AlertmanagerClusterDown cua chart (tat bang defaultRules.disabled trong values.yaml).
+# Alertmanager chi 1 ban sao (tren w3): luc cold start chua up vai phut la avg 5 phut < 0,5 va rule ban critical
+# (27/11, 08/12 08:38:32, gui Telegram). Giong rule chart + an han 20 phut sau khi cp1 boot (nhu DemoAppDown).
+# Thu 7 ngay toi 08/12 09:01 (step 1m): khong an han 16 phut thoa dieu kien, co an han 0.
+# Luu y: thieu metric node-exporter cp1 thi rule khong ban.
+# Lui: xoa file nay va dong AlertmanagerClusterDown trong defaultRules.disabled.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: alertmanager-boot-grace
+  namespace: monitoring
+spec:
+  groups:
+    - name: alertmanager-boot-grace
+      rules:
+        - alert: AlertmanagerClusterDown
+          expr: |
+            (
+              count by (namespace,service,cluster) (
+                avg_over_time(up{job="kps-kube-prometheus-stack-alertmanager",container="alertmanager",namespace="monitoring"}[5m]) < 0.5
+              )
+            /
+              count by (namespace,service,cluster) (
+                up{job="kps-kube-prometheus-stack-alertmanager",container="alertmanager",namespace="monitoring"}
+              )
+            )
+            >= 0.5
+            and on () (time() - node_boot_time_seconds{instance="10.10.10.11:9100"}) > 1200
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Half or more of the Alertmanager instances within the same cluster are down.
+            description: '{{ $value | humanizePercentage }} of Alertmanager instances within the {{$labels.job}} cluster have been up for less than half of the last 5m (20 min grace after cp1 boot).'
+            runbook_url: https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerclusterdown

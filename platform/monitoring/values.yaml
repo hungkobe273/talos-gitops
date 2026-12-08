@@ -57,6 +57,9 @@ defaultRules:
     # still covered by KubeAPIDown and the watchdog. (defaultRules.disabled left the group empty,
     # and an empty PrometheusRule group is rejected.)
     kubeApiserverSlos: false
+  # 08/12: replaced by manifests/prometheusrule-alertmanager.yaml (same rule + 20 min grace after cp1 boot).
+  disabled:
+    AlertmanagerClusterDown: true
 
 prometheus:
   prometheusSpec:
