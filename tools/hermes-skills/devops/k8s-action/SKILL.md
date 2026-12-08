@@ -1,7 +1,7 @@
 ---
 name: k8s-action
 description: Ask a human to approve one write action on the talos-kvm cluster (restart a Deployment or Argo Rollout, delete one failed pod, run a CronJob now). The request is posted to the Telegram group with Approve / Deny buttons and runs only after an approver presses Approve. Use when the user asks you to restart, delete a broken pod or re-run a job, or when a fix you found needs one of these actions.
-version: 1.2.0
+version: 1.3.0
 platforms: [linux]
 metadata:
   hermes:
@@ -25,6 +25,7 @@ metadata:
    - `STATUS pending`: reply one short line only, e.g. "Đã gửi yêu cầu <id>." The approver already answered the user's message with the buttons, and your reply often arrives after someone approved, so do not describe what will happen next and do not repeat the command. Stop; do not poll.
    - `STATUS rejected`: quote the reason after `|` (for example the pod is Running, or the namespace is not allowed).
    - `STATUS unknown`: the approver service did not answer; say so.
+   - `REPEAT <id> ...`: the same action and target was requested in the last 30 min. Give its state in one line, ask "Tạo yêu cầu mới không?" and stop. Only when a later message from the user says yes, run `request --again <action> <namespace> <name> <reason>`. Never add `--again` on your own.
 4. If the user later asks whether it ran: `bash scripts/k8s-action.sh status <id>` once, and report `done`, `failed`, `denied` or `expired` with the detail.
 
 ## Pitfalls
