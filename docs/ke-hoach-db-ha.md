@@ -1,0 +1,229 @@
+# Kế hoạch: CSDL có HA (MySQL, SQL Server) và Redis trên cụm talos-kvm
+
+Người thực hiện: Hưng. Lập ngày 08/12/2026. Trạng thái: **kế hoạch, chưa triển khai gì lên cụm**.
+
+Việc anh giao (Telegram 08/12 14:17): tìm hiểu hệ quản trị CSDL (SQL Server, MySQL); về vận hành thử dựng một cụm SQL Server HA AlwaysOn hoặc MySQL master-slave; tìm hiểu Redis, dựng Redis Cluster và Sentinel; thử đưa các thành phần đó lên Kubernetes.
+
+Tóm tắt đề xuất:
+
+1. CSDL quan hệ: dựng **MySQL 8.4 LTS primary-replica (master-slave, replication bất đồng bộ theo GTID)** bằng StatefulSet tự viết, image chính thức. SQL Server AlwaysOn chỉ tìm hiểu và chạy thử ngoài cụm (laptop), vì không đủ RAM và trên Kubernetes không có cách dựng AG có failover tự động mà miễn phí.
+2. Redis: làm **Sentinel trước** (1 master, 1 replica, 3 sentinel), sau đó **Redis Cluster** 3 master + 3 replica như bài thực hành ngắn rồi gỡ.
+3. Dữ liệu trên `local-path-retain` (bản sao do chính MySQL/Redis lo), không dùng Longhorn 2 bản sao cho các DB này; lý do ở mục 3.3.
+4. Làm theo bước nhỏ, mỗi lúc chỉ chạy một thành phần lớn, vì RAM của w1, w2 gần hết.
+
+## 1. MySQL master-slave hay SQL Server AlwaysOn
+
+### 1.1 So sánh
+
+| Tiêu chí | MySQL 8.4 primary-replica | SQL Server Always On Availability Group |
+|---|---|---|
+| Giấy phép | MySQL Community: GPLv2, miễn phí, dùng production được | Bản Developer miễn phí nhưng chỉ cho dev/test (lab hợp lệ); production cần Standard/Enterprise trả phí. Express miễn phí nhưng không có AG |
+| Image chạy trên Linux/K8s | `docker.io/library/mysql:8.4` (Oracle Linux, chạy không root được, uid 999) | `mcr.microsoft.com/mssql/server:2022-latest` (Ubuntu, chạy uid 10001). Chỉ amd64, cụm là amd64 nên chạy được |
+| RAM tối thiểu | Chạy được với khoảng 300–500 MiB mỗi instance (buffer pool 128 MB, tắt performance_schema) | Microsoft yêu cầu **tối thiểu 2 GB mỗi instance**; AG cần ít nhất 2 instance, thực tế 3 (2 replica + witness hoặc 3 replica) |
+| HA có sẵn | Replication bất đồng bộ (master-slave), bán đồng bộ (plugin semisync), Group Replication / InnoDB Cluster | Availability Group. Trên Linux, failover tự động cần cluster manager: Pacemaker (ngoài K8s) hoặc DH2i DxEnterprise |
+| Cách lên K8s | (a) StatefulSet tự viết; (b) MySQL Operator for Kubernetes của Oracle (InnoDB Cluster: 3 instance + MySQL Router, failover tự động); (c) Percona Operator for MySQL (Group Replication, hoặc async + Orchestrator); (d) Percona XtraDB Cluster Operator (Galera, 3 node); (e) chart Bitnami `mysql` `architecture: replication` | (a) AG `CLUSTER_TYPE = NONE` tự dựng giữa các pod: chỉ đọc mở rộng (read-scale), **không có failover tự động**; (b) DH2i DxOperator + DxEnterprise: failover tự động trên K8s, là phần mềm thương mại (có bản dùng thử/dev, cần đăng ký khoá) ; operator AG của Microsoft (bản preview SQL Server 2019) đã bị bỏ, không dùng |
+| Phù hợp lab này | Có: 2 pod vừa khoảng 1 GiB RAM còn trống | Không: 2 x 2 GB vượt xa RAM trống (mục 3) |
+| Học được gì | binlog, GTID, `CHANGE REPLICATION SOURCE TO`, `read_only`/`super_read_only`, độ trễ replica, promote tay, errant transaction, RPO của replication bất đồng bộ | Khái niệm AG, listener, chế độ commit đồng bộ/bất đồng bộ, endpoint mirroring, chứng chỉ giữa replica |
+
+Lưu ý về Bitnami: từ cuối tháng 8/2025 Bitnami chuyển image miễn phí sang kho `bitnamilegacy` (không cập nhật bản vá nữa), bản có cập nhật là Bitnami Secure Images trả phí. Job `image-scan` của cụm sẽ sớm báo CVE với image legacy, nên **không dùng chart Bitnami** cho cả MySQL và Redis. Cần kiểm lại tình trạng này lúc làm (trang Bitnami trên GitHub `bitnami/containers`).
+
+### 1.2 Đề xuất
+
+**MySQL 8.4 LTS, 2 pod, replication bất đồng bộ theo GTID, StatefulSet tự viết** (cùng kiểu `platform/keycloak-db`), lý do:
+
+- Đúng thứ anh gợi ý ("MySQL master-slave") và vừa RAM; SQL Server cần ít nhất 4 GB chỉ cho 2 instance, cụm không có.
+- Tự viết thì thấy rõ từng bước replication (anh giao để học vận hành); operator che mất các bước đó và tốn thêm RAM (Router, Orchestrator, 3 instance).
+- Failover lúc đầu làm tay (promote replica, đổi nhãn pod cho Service), đo được RTO và RPO thật. Khi đã hiểu, bước sau có thể thử MySQL Operator (InnoDB Cluster) để so sánh failover tự động, nếu lúc đó có thêm RAM.
+
+SQL Server: đọc tài liệu AG trên Linux và chạy thử trên laptop bằng Docker (2 container Developer, AG `CLUSTER_TYPE = NONE`, failover tay) nếu laptop còn khoảng 5 GB RAM rảnh. Không đưa lên cụm. Ghi kết quả vào một mục riêng trong file này.
+
+## 2. Redis: Sentinel và Cluster
+
+### 2.1 Hai kiểu HA
+
+| | Sentinel | Redis Cluster |
+|---|---|---|
+| Mô hình | 1 master + N replica giữ **toàn bộ** dữ liệu; các tiến trình sentinel (ít nhất 3, số lẻ) theo dõi master, bầu chọn và promote replica khi master chết | Dữ liệu chia theo 16384 hash slot cho nhiều master (sharding); mỗi master có replica; các node tự phát hiện lỗi và promote, không cần sentinel |
+| Tối thiểu | 1 master, 1 replica, 3 sentinel | 3 master + 3 replica (6 pod) |
+| Client | Hỏi sentinel để biết master hiện tại (client phải hỗ trợ Sentinel) | Client phải hỗ trợ cluster (chuyển hướng `MOVED`/`ASK`); lệnh nhiều key chỉ chạy khi các key cùng slot (hash tag `{...}`) |
+| Mở rộng | Chỉ mở rộng đọc (thêm replica); ghi giới hạn ở 1 master | Mở rộng cả ghi lẫn dung lượng bằng thêm master, chuyển slot |
+| Dùng khi | Dữ liệu vừa RAM một máy, cần HA | Dữ liệu lớn hơn RAM một máy hoặc cần nhiều ghi |
+
+Giấy phép: Redis 8 dùng 3 giấy phép (có AGPLv3, từ 05/2025), image chính thức `docker.io/library/redis:8.x`; dùng nội bộ trong lab không vướng gì. Valkey (fork BSD của Linux Foundation, tương thích giao thức) là lựa chọn thay thế nếu sau này cần giấy phép BSD; ghi chú để biết, lab dùng Redis.
+
+### 2.2 Cách triển khai trên K8s
+
+- Chart Bitnami `redis` (architecture `replication` + `sentinel.enabled`) và `redis-cluster`: tiện nhưng vướng vấn đề image legacy ở mục 1.1, bỏ.
+- Operator OT-Container-Kit `redis-operator` (Apache 2.0): có CRD `Redis`, `RedisReplication`, `RedisSentinel`, `RedisCluster`. Ít YAML nhưng thêm một controller và CRD (bài học cert-manager 16/10: CRD lớn làm Argo CD nặng). Để làm phương án so sánh sau.
+- **StatefulSet tự viết, image `redis:8.x` chính thức** (đề xuất): Sentinel gồm StatefulSet `redis` 2 pod + StatefulSet `sentinel` 3 pod; Cluster gồm StatefulSet 6 pod + Job chạy `redis-cli --cluster create ... --cluster-replicas 1` một lần.
+
+Thứ tự: **Sentinel trước** (nhẹ nhất, khoảng 200 MiB, failover tự động thấy ngay trong một buổi), Cluster sau (6 pod, chỉ chạy lúc thực hành rồi gỡ).
+
+Chi tiết cần làm đúng:
+
+- Pod Redis đổi IP khi tạo lại, nên dùng tên DNS ổn định của headless Service: `replica-announce-ip redis-1.redis-headless.redis.svc.cluster.local`, sentinel bật `resolve-hostnames yes`, `announce-hostnames yes`.
+- Sentinel tự ghi trạng thái (master hiện tại, các sentinel khác) vào `sentinel.conf`: để file này trên PVC nhỏ 64Mi (hoặc init container dò master hiện tại qua `INFO replication` trước khi chạy), nếu không sau khởi động lạnh sentinel sẽ nhận nhầm master cũ.
+- Quorum 2/3; sentinel thứ 3 cần nằm ở miền lỗi thứ ba: đặt lên cp1 (toleration `node-role.kubernetes.io/control-plane`, chỉ khoảng 20 MiB). Không đặt lên w3: tunnel đứt là sentinel trên w3 thấy "master chết" giả.
+- Redis đặt `maxmemory 64mb`, `maxmemory-policy allkeys-lru`, AOF `appendfsync everysec` (giảm ghi HDD).
+- Redis Cluster: chỉ có 2 worker nên 3 master không chia đủ 3 miền lỗi; mất một worker có thể mất 2/3 master và cụm Redis dừng (cần đa số master còn sống để bầu). Bài thực hành: đặt 3 master lên w1, w2, cp1 (replica lệch node) để thấy vì sao cần 3 miền lỗi; ghi rõ giới hạn này.
+
+## 3. Tài nguyên
+
+### 3.1 Số đo 08/12/2026 14:22–14:25 (lệnh đọc qua host2)
+
+| Node | Vai trò | Allocatable RAM | Memory request | Còn trống theo request | RAM dùng thật (working set) | Đĩa ephemeral còn trống |
+|---|---|---|---|---|---|---|
+| w1 `talos-hdl-7jo` | worker | 3414 MiB | 2618 MiB (76 %) | **khoảng 800 MiB** | 2593 MiB, còn khả dụng 1304 MiB | 31,4 / 47,8 GiB |
+| w2 `talos-iv6-z5m` | worker | 3912 MiB | 2930 MiB (74 %) | **khoảng 980 MiB** | 2285 MiB, còn khả dụng 2110 MiB | 26,5 / 47,8 GiB |
+| cp1 `talos-w9b-tsv` | control plane (taint) | 3286 MiB | 1028 MiB (31 %) | khoảng 2,2 GiB | 2517 MiB, còn khả dụng 1380 MiB | 14,1 / 17,8 GiB |
+| w3 (GCP) | worker, taint `cloud=gcp` | 7440 MiB | 2684 MiB (36 %) | khoảng 4,7 GiB | 2217 MiB | không đo (không đặt DB ở đây) |
+
+CPU: mỗi node 1950m allocatable, request 25–49 %, dùng thật 9–14 %: CPU không phải giới hạn, RAM và ổ HDD mới là giới hạn.
+
+host2: 15,6 GiB RAM, 3 VM chiếm 12,5 GiB (cp1 4 GiB, w1 4 GiB, w2 4,5 GiB), còn khả dụng khoảng 3,7 GiB; 8 luồng CPU; ổ `/` còn 787 GiB.
+
+Longhorn: mỗi worker một đĩa 20 GiB, đã đặt 4 GiB (3 volume: Grafana 1G, Vault 1G + 2G, mỗi volume 2 bản sao), `storage-minimal-available-percentage` 25 %, over-provisioning 100 %: còn đặt được khoảng 11 GiB mỗi node.
+
+Đo lại ngay trước mỗi bước (giá trị đổi theo pod đang chạy):
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl top nodes; for n in talos-hdl-7jo talos-iv6-z5m; do kubectl describe node $n | sed -n "/Allocated resources/,/Events/p" | grep memory; done'
+```
+
+### 3.2 Ngân sách RAM dự kiến (request)
+
+| Thành phần | Pod | Request mỗi pod | Tổng | Đặt ở đâu |
+|---|---|---|---|---|
+| MySQL | 2 (`mysqld` + exporter) | 480 + 32 MiB | khoảng 1 GiB | 1 pod w1, 1 pod w2 (anti-affinity) |
+| Redis Sentinel: redis | 2 (redis + exporter) | 64 + 24 MiB | 176 MiB | w1, w2 |
+| Redis Sentinel: sentinel | 3 | 24 MiB | 72 MiB | w1, w2, cp1 |
+| Redis Cluster (tạm) | 6 | 48 MiB | 288 MiB | w1, w2, cp1 mỗi node 2 |
+
+Hệ quả:
+
+- **Không chạy cùng lúc cả MySQL và Redis trên w1** khi chưa có thêm RAM: MySQL + Redis Sentinel cần khoảng 650 MiB trên w1, chỉ còn khoảng 150 MiB, và lúc mất một worker thì worker còn lại vốn đã không chứa hết app (kien-truc mục 4). Các pod DB **không** gắn PriorityClass `talos-core`/`talos-pinned` (ưu tiên 0), nên lúc thiếu RAM chúng bị đẩy ra trước, không đẩy Keycloak, Vault. Như vậy hợp lý vì chúng đã có bản sao ở node kia.
+- Nếu muốn chạy cả hai lâu dài: nâng w1 từ 4 GiB lên 4,5 GiB (bằng w2; w1 từng chạy 4,5 GiB tới 12/11), host2 còn khoảng 3,2 GiB. Đây là thay đổi VM, khởi động lại w1, cần cân nhắc riêng; chưa làm trong kế hoạch này.
+- MySQL giảm RAM: `innodb_buffer_pool_size=128M`, `performance_schema=OFF`, `max_connections=50`, `innodb_log_buffer_size=8M`; limit 768 MiB để còn chỗ cho thread và sort buffer. Cảnh báo `ContainerMemoryNearLimit` đã có sẵn trong cụm sẽ báo nếu sát limit.
+- Mọi container (kể cả init) phải có `resources.requests.memory`, nếu không policy `require-memory-request` từ chối pod.
+
+### 3.3 Đặt ở node nào, StorageClass nào
+
+- **w1, w2**: chạy dữ liệu. **cp1**: chỉ sentinel thứ 3 và (tạm) 2 pod Redis Cluster, cần toleration. **Không đặt lên w3**: đường tới w3 đi qua wstunnel ở jenkins-1, mất khoảng 1 % gói UDP, w3 tắt ngoài giờ 08:15–17:15 và mất kết nối khi jenkins-1 tắt; replica ở đó sẽ trễ và sentinel ở đó báo giả. Không cần thêm gì để tránh w3, vì pod không có toleration `cloud=gcp` thì không lên w3; ghi rõ trong manifest để người đọc biết.
+- **StorageClass `local-path-retain`** cho MySQL và Redis, không dùng `longhorn`. Lý do:
+  - MySQL replication và Redis replication đã giữ 2 bản dữ liệu ở 2 node. Đặt thêm trên Longhorn 2 bản sao thì mỗi lần ghi thành 4 lần ghi, cả 4 vào cùng ổ HDD của host2 (nút thắt IO chính của cụm).
+  - Volume Longhorn phải thêm vào `WORKLOADS` của `talos-cluster-stop.sh` để được tách sạch lúc tắt cụm; `local-path` không cần.
+  - Pod bị ghim vào node theo PV: đúng ý, mỗi node giữ một bản; node chết thì replica ở node kia được promote.
+  - Đổi lại: mất hẳn một node thì phải dựng lại replica từ đầu (clone từ primary). Đây chính là bài thực hành.
+  - Longhorn vẫn là phương án so sánh: có thể làm một test đo `sysbench` ghi trên `local-path` và `longhorn` cho MySQL 1 instance để có số liệu báo anh.
+- Dung lượng PVC: MySQL 2 GiB mỗi pod, Redis 512 MiB mỗi pod, sentinel 64 MiB. Các node còn 26–31 GiB đĩa ephemeral nên dư.
+
+## 4. Đưa vào GitOps
+
+### 4.1 Cấu trúc repo
+
+```
+platform/mysql/            StatefulSet, Service, ConfigMap my.cnf, ExternalSecret, ServiceMonitor, PrometheusRule
+platform/redis/            StatefulSet redis + sentinel, Service, ConfigMap, ExternalSecret, ServiceMonitor, PrometheusRule
+platform/redis-cluster/    chỉ khi thực hành Cluster, gỡ sau
+argocd-apps/mysql.yaml     Application -> namespace mysql
+argocd-apps/redis.yaml     Application -> namespace redis
+```
+
+- Namespace riêng `mysql`, `redis`, tạo bằng `managedNamespaceMetadata` với nhãn PSA `restricted` như app `keycloak`. Image chính thức chạy được không root: MySQL uid 999, Redis uid 999, `seccompProfile: RuntimeDefault`, `capabilities.drop: [ALL]`, `readOnlyRootFilesystem` nếu được (Redis được; MySQL cần thư mục `/var/run/mysqld` ghi được: emptyDir).
+- Application: lần đầu sync tay, chạy ổn mới bật `automated` (`prune`, `selfHeal`), giống cách làm với Keycloak. `selfHeal` không cản thử failover vì failover chỉ đổi nhãn trên **pod** (Argo CD quản lý StatefulSet, không quản lý nhãn pod thêm bằng tay).
+- Không mở ra ngoài: chỉ ClusterIP, không IngressRoute Traefik. Truy cập để thử bằng `kubectl exec` hoặc `port-forward`.
+- Phiên bản image ghim tag cụ thể (ví dụ `mysql:8.4.x`, `redis:8.x.y`), kiểm bản mới nhất và quét Trivy trên laptop trước khi commit, giống quy trình nginx 07/12. Job `image-scan` sẽ tự quét các image mới mỗi sáng.
+
+### 4.2 MySQL: cách dựng replication
+
+- StatefulSet `mysql` 2 pod, `podAntiAffinity` bắt buộc theo hostname. ConfigMap `my.cnf` chung: `gtid_mode=ON`, `enforce_gtid_consistency=ON`, `log_bin`, `binlog_expire_logs_seconds=259200` (3 ngày), `server_id` lấy theo số thứ tự pod (init container ghi `server_id = 100 + ordinal`), pod 1 khởi động với `super_read_only=ON`.
+- Init container cho pod replica (ordinal khác 0) khi thư mục dữ liệu trống: clone từ primary bằng plugin `clone` (có sẵn trong MySQL 8.4, không cần xtrabackup), rồi `CHANGE REPLICATION SOURCE TO SOURCE_HOST='mysql-0.mysql-headless', SOURCE_AUTO_POSITION=1, SOURCE_SSL=1 ...; START REPLICA`.
+- Service:
+  - `mysql-primary`: selector `app=mysql, db-role=primary` (nhãn `db-role` gắn vào pod bằng `kubectl label`, lúc đầu cho `mysql-0`). Ứng dụng ghi vào Service này.
+  - `mysql-read`: selector `app=mysql`, đọc từ mọi pod.
+  - `mysql-headless`: cho DNS ổn định giữa các pod.
+  - Ghi chú giới hạn: pod tạo lại thì mất nhãn `db-role`, Service primary không có endpoint tới khi gắn lại. Bước sau có thể thêm một script nhỏ (hoặc chuyển sang MySQL Operator) để làm việc này tự động.
+- Bán đồng bộ (`rpl_semi_sync_source_enabled`) để thử ở bước failover: so RPO giữa bất đồng bộ và bán đồng bộ.
+
+### 4.3 Secret
+
+- Mật khẩu (MySQL root, user replication, user ứng dụng thử, user exporter; Redis `requirepass`/`masterauth`, ACL cho exporter) để ở **Vault** `kv/db/mysql`, `kv/db/redis`, đưa vào pod bằng **ExternalSecret** qua `ClusterSecretStore` Vault đã có, như biến môi trường của demo-app. Không có gì trong Git, đổi giá trị không cần commit.
+- Hưng tạo giá trị (CHANGE): `vault kv put kv/db/mysql root=$(openssl rand -base64 24) ...` và thêm policy Vault cho đường dẫn `kv/db/*` nếu store hiện tại chưa đọc được (kiểm policy của role ESO trước).
+- Vì sao không SealedSecret như hạ tầng: các mật khẩu này là của ứng dụng, cần xoay vòng; mẫu Vault + ESO đã chạy với demo-app. Lưu ý: mật khẩu MySQL root chỉ áp ở lần khởi tạo, đổi Secret sau đó phải `ALTER USER` (như ghi chú ở `keycloak-db`).
+- Khởi động lạnh: Secret đã có trong cụm từ lần trước nên pod DB không phải chờ Vault (+7 phút); chỉ lần tạo đầu tiên cần Vault Ready.
+
+### 4.4 Backup
+
+- Velero `velero-daily` (09:30 T2–T6) đã lấy mọi namespace (`includedNamespaces: ["*"]`) nên tự có object của `mysql`, `redis`. Velero **không** lấy dữ liệu PV (node-agent tắt từ 10/11), nên cần backup logic:
+  - MySQL: thêm vào gói backup 16:45 trên host2 một bước `kubectl -n mysql exec mysql-1 -- mysqldump --single-transaction --all-databases --triggers --routines --events --source-data=2` (dump từ **replica** để không tải primary), nén, mã hoá chung gói GPG như dump Keycloak, lỗi thì báo Telegram như các bước khác.
+  - Redis: dữ liệu là cache thử nghiệm, chỉ lấy `BGSAVE` rồi chép `dump.rdb` nếu cần; ghi rõ là không backup.
+- Diễn tập khôi phục: dựng một pod MySQL tạm trong namespace riêng, nạp dump, so số dòng; ghi thời gian vào `khoi-phuc-tham-hoa.md`.
+
+### 4.5 Giám sát và cảnh báo
+
+- Exporter chạy sidecar: `prom/mysqld-exporter` (user riêng chỉ có quyền `PROCESS, REPLICATION CLIENT, SELECT`), `oliver006/redis_exporter`. ServiceMonitor trong namespace của app; Prometheus của cụm đã bật chọn mọi ServiceMonitor và PrometheusRule (`*SelectorNilUsesHelmValues: false`), không phải sửa values monitoring.
+- PrometheusRule (gửi Telegram qua Alertmanager như các rule khác, có ân hạn lúc khởi động lạnh giống `prometheusrule-alertmanager.yaml`):
+  - `MySQLDown`: `mysql_up == 0` 5 phút.
+  - `MySQLReplicationStopped`: `mysql_slave_status_slave_io_running == 0 or mysql_slave_status_slave_sql_running == 0` 5 phút (tên metric kiểm lại theo bản exporter, bản mới có thể dùng `replica`).
+  - `MySQLReplicationLag`: `mysql_slave_status_seconds_behind_master > 60` 10 phút.
+  - `MySQLNoPrimary`: Service `mysql-primary` không có endpoint 5 phút (`kube_endpoint_address{namespace="mysql",endpoint="mysql-primary"}`).
+  - `RedisDown`: `redis_up == 0` 5 phút; `RedisNoMaster`: không pod nào `redis_instance_info{role="master"}`; `RedisSentinelQuorumLost`: số sentinel thấy được nhỏ hơn 2.
+- Dashboard: nhập dashboard cộng đồng của mysqld-exporter và redis_exporter qua sidecar Grafana (ConfigMap), không sửa tay trên UI.
+
+### 4.6 Thử failover
+
+Chung: một pod client trong namespace (ví dụ `mysql-client`) chạy vòng lặp mỗi giây ghi một dòng có thời gian (`INSERT INTO t(ts) VALUES (NOW(3))`) qua Service primary và ghi lỗi ra log. Thời gian gián đoạn = khoảng trống giữa hai lần ghi thành công; mất dữ liệu (RPO) = số dòng client báo thành công nhưng không có trên primary mới. Mỗi test ghi giờ bắt đầu (`date +%T`) và kết quả vào nhật ký.
+
+MySQL:
+
+| Test | Làm gì | Đo |
+|---|---|---|
+| M1 | Xoá pod replica `mysql-1` | Primary không gián đoạn; replica bắt kịp sau bao lâu |
+| M2 | Xoá pod primary `mysql-0` (StatefulSet tạo lại cùng node, cùng PV) | Thời gian ghi gián đoạn (dự kiến 30–90 s trên HDD); nhớ gắn lại nhãn `db-role` |
+| M3 | Giả lập mất node primary: `kubectl cordon` node của `mysql-0` rồi xoá pod (PV ghim node nên pod nằm Pending), rồi **promote tay** `mysql-1` (`STOP REPLICA; RESET REPLICA ALL; SET GLOBAL super_read_only=OFF, read_only=OFF`), đổi nhãn `db-role` | RTO (phụ thuộc người làm) và RPO với async; lặp lại với bán đồng bộ |
+| M4 | Đưa primary cũ về làm replica (`CHANGE REPLICATION SOURCE TO ... SOURCE_AUTO_POSITION=1`), kiểm errant transaction bằng so `gtid_executed` | Có GTID lạ không, cách xử lý |
+
+Redis Sentinel:
+
+| Test | Làm gì | Đo |
+|---|---|---|
+| R1 | Xoá pod master | Thời gian tới khi `SENTINEL get-master-addr-by-name` trả master mới (dự kiến 5–15 s với `down-after-milliseconds 5000`); số lệnh ghi lỗi |
+| R2 | Pod master cũ lên lại | Có tự thành replica không (kiểm `INFO replication`) |
+| R3 | Xoá 2 sentinel cùng lúc | Không đủ quorum thì không failover: xác nhận hành vi |
+
+Redis Cluster: C1 xoá một master, đo thời gian replica được promote (`cluster-node-timeout 5000`), `redis-cli -c` ghi liên tục; C2 xoá 2 master trên cùng node (giả mất node) để thấy cụm Redis báo `CLUSTER DOWN` khi mất đa số.
+
+Không rút điện VM (virsh) trong các test này: đã thử mất worker ngày 06/11 và 10/11 cho Longhorn, rút điện thêm chỉ tăng tải HDD. Nếu cần test mất node thật thì làm riêng, Hưng chạy, có mở Telegram.
+
+## 5. Lịch theo bước nhỏ
+
+Mỗi bước kết thúc bằng: ghi nhật ký, cập nhật `kien-truc.md`/`bao-cao.md` nếu có thay đổi trên cụm, push main.
+
+| Bước | Nội dung | Thời gian | Cách lùi |
+|---|---|---|---|
+| B0 | Đọc tài liệu MySQL replication, Redis Sentinel/Cluster; chốt tag image, quét Trivy trên laptop; đo lại RAM (mục 3.1) | 1 buổi, chỉ đọc | Không có gì để lùi |
+| B1 | **Redis Sentinel**: Vault `kv/db/redis`, ExternalSecret, StatefulSet redis 2 + sentinel 3, sync tay; test R1–R3 | 1 buổi sáng | Xoá Application `redis` (finalizer xoá cả namespace), xoá PV `local-path-retain` còn lại (Retain) và thư mục trên node; `vault kv metadata delete kv/db/redis` |
+| B2 | Exporter + ServiceMonitor + PrometheusRule cho Redis; thử alert bằng cách xoá master | 1–2 giờ | Revert commit |
+| B3 | Gỡ Redis Sentinel (hoặc giữ nếu đã nâng RAM w1). **MySQL**: Vault `kv/db/mysql`, ExternalSecret, StatefulSet 2 pod, clone + replication, Service, client ghi thử | 1 ngày | Xoá Application `mysql`, xoá PV và thư mục; dữ liệu chỉ là dữ liệu thử |
+| B4 | Test M1–M4, thử bán đồng bộ, ghi bảng RTO/RPO | 1 buổi | Nếu hỏng replication: xoá PVC replica, để init container clone lại |
+| B5 | Exporter, alert MySQL; thêm bước dump vào gói backup 16:45; diễn tập khôi phục | 1 buổi | Bỏ bước dump khỏi script (bản sao `.bak`), revert commit rule |
+| B6 | **Redis Cluster** tạm: 6 pod, Job tạo cluster, test C1–C2, rồi gỡ | 1 buổi | Xoá Application `redis-cluster`, PV |
+| B7 | SQL Server AG trên laptop (Docker, 2 container Developer, `CLUSTER_TYPE = NONE`), ghi lại các bước và giới hạn; tìm hiểu DH2i DxOperator ở mức tài liệu | 1 buổi, ngoài cụm | Xoá container |
+| B8 | Báo cáo anh: bảng so sánh, số đo failover, đề xuất có giữ lâu dài không (cần nâng RAM w1 hay không) | 1 giờ | – |
+
+Rủi ro chung và cách giảm:
+
+- Thiếu RAM làm pod khác bị đẩy: chỉ chạy một thành phần lớn mỗi lúc; DB không có PriorityClass nên bị đẩy trước; xem `kubectl top nodes` trước và sau mỗi bước.
+- Thêm tải HDD lúc khởi động lạnh: MySQL đọc thêm khoảng vài trăm MB khi khởi động. Sau B3 đo lại mốc cold start bằng `coldstart-watch`; nếu Keycloak, Vault chậm hơn rõ thì để MySQL `replicas: 0` khi không thực hành.
+- Không đụng các app đang chạy (Keycloak dùng Supabase, Vault, demo-app); DB lab này không phục vụ app nào.
+
+## 6. Bước đầu tiên đề xuất (một buổi sáng)
+
+B1 Redis Sentinel: ít thành phần nhất (khoảng 250 MiB), không cần clone dữ liệu, và có failover tự động để đo ngay. Trình tự trong buổi:
+
+1. Đo lại RAM (mục 3.1), chốt tag `redis:8.x.y`, quét Trivy (khoảng 20 phút).
+2. Hưng tạo mật khẩu trong Vault `kv/db/redis` (CHANGE), kiểm ESO đọc được.
+3. Commit `platform/redis` + `argocd-apps/redis.yaml` (sync tay), chờ 2 redis + 3 sentinel Ready (khoảng 30 phút kể cả sửa lỗi).
+4. Test R1–R3, ghi số đo vào nhật ký (khoảng 1 giờ).
+
+Nếu trong buổi còn thời gian: viết sẵn manifest MySQL (B3) nhưng chưa sync.
