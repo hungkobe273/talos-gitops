@@ -13,6 +13,8 @@ Environment: TG_CHAT_ID, APPROVERS (comma-separated Telegram user ids), ALLOWED_
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -142,10 +144,23 @@ def plan(req):
 
 
 def read_request(path):
-    if os.path.getsize(path) > 2048:
+    # 08/12 audit: hermes can put anything in the inbox. Open without following symlinks and
+    # without blocking (FIFO), accept only a regular file, read at most 2 KiB.
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError("không phải file thường")
+        if st.st_size > 2048:
+            raise ValueError("file quá lớn")
+        data = os.read(fd, 2049)
+    finally:
+        os.close(fd)
+    if len(data) > 2048:
         raise ValueError("file quá lớn")
-    with open(path, encoding="utf-8") as f:
-        r = json.load(f)
+    r = json.loads(data.decode("utf-8"))
+    if not isinstance(r, dict):
+        raise ValueError("nội dung không phải object JSON")
     rid = os.path.basename(path)[:-5]
     if not ID_RE.match(rid):
         raise ValueError("id không hợp lệ")
@@ -169,6 +184,17 @@ def read_request(path):
     return req
 
 
+def drop(path):
+    """Remove an inbox entry of any type; never raise (a crash here cancels every pending approval)."""
+    try:
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            os.unlink(path)
+    except OSError as e:
+        log("drop_failed", name=os.path.basename(path)[:80], err=str(e)[:120])
+
+
 def scan_inbox():
     for fn in sorted(os.listdir(INBOX)):
         if fn.startswith(".") or not fn.endswith(".json"):
@@ -179,12 +205,12 @@ def scan_inbox():
             req = read_request(path)
             argv, what = plan(req)
         except Exception as e:  # noqa: BLE001 - every bad request is refused and logged
-            log("rejected", id=rid, reason=str(e)[:200])
+            log("rejected", id=rid[:40], reason=str(e)[:200])
             if ID_RE.match(rid):
                 write_status(rid, "rejected", str(e)[:200])
-            os.remove(path)
+            drop(path)
             continue
-        os.remove(path)
+        drop(path)
         if DRY_RUN:
             log("dry_run", id=rid, argv=argv)
             write_status(rid, "dry_run", " ".join(argv))
