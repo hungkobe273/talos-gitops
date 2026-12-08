@@ -4,6 +4,18 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 08/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| Khởi động lạnh: host2 lên khoảng 08:29, cp1 boot 08:30:13, 08:32:59 cả 4 node Ready (kể cả w3). Lúc 08:32:06 cp1 hiện `SchedulingDisabled` trong vài giây rồi tự hết; `talos-cluster-stop.sh` không cordon, nhiều khả năng Talos cordon lúc shutdown rồi tự gỡ lúc boot (chưa kiểm log Talos). Kiểm 08:51: 27/27 app Synced Healthy, `kubespan-wstunnel` active, không pod lỗi. KSM 0 lần bị kill (restart 1 là lần dừng lúc tắt cụm 07/12; liveness hỏng 2 lần lúc boot, 10 s x 12 đủ chịu). `KubeAPIShortOutage` không bật, kể cả pending | Kiểm 68b1f77, e9c6a70 | – |
+| `AlertmanagerClusterDown` (critical) báo giả lúc boot: pending 08:34–08:38, firing 1 mẫu 08:38:32, gửi Telegram. Alertmanager 1 bản sao trên w3, container lên 08:32:17, `avg_over_time(up[5m]) < 0.5` trong vài phút đầu. Tắt rule của chart (`defaultRules.disabled`), thêm rule cùng biểu thức + ân hạn 20 phút sau khi cp1 boot (`manifests/prometheusrule-alertmanager.yaml`). Thử 7 ngày: không ân hạn 16 phút thoả, có ân hạn 0. Lên cụm 09:06 | Báo giả 27/11, 08/12 | adf2d69 |
+| Group Telegram của Hermes và Talos Action nâng lên supergroup 09:18 (bật "Chat history for new members: Visible"); mã group đổi sang dạng `-100...`. Sửa `TELEGRAM_GROUP_ALLOWED_CHATS`, `TELEGRAM_HOME_CHANNEL` trong env Hermes (bản sao `.env.bak-0812`), chạy lại `k8s-action-setup.sh`, restart gateway. Group cảnh báo (Alertmanager, Grafana, watchdog, upstream-check) là group khác, không đổi. Đánh giá trước khi làm: `noi-bo/danh-gia-supergroup-2026-12-08.md` | Tin duyệt không trả lời vào tin gốc (04/12) | – |
+| Sau khi nâng vẫn `replied: false`: Talos Action không phải admin, Telegram ghi "has no access to messages". Thêm Talos Action làm admin, tắt hết quyền riêng (đổi thông tin và ghim tin vẫn bật do quyền chung của group). Từ 09:25 `replied: true` | Bot không thấy tin người hỏi | – |
+| image-scan theo lịch 09:45 (lần đầu sau khi bỏ 4 ignore nginx): Complete sau 8 phút 8 giây, `critical_images=0` | Kiểm 5e6c4eb | – |
+| Release 09:41: Longhorn mới nhất 1.12.2 và 1.10.5, chưa có 1.13.1 (kể cả rc); nginx-unprivileged alpine-slim mới nhất vẫn 1.31.7 (đang dùng). Docs: `kien-truc.md` thêm mục Hermes, `de-xuat-hermes-hanh-dong.md` cập nhật 08/12 (và sửa `pending/` thành `inbox/`), `bao-cao.md` dòng 07–08/12 | Theo dõi hạn 31/12, cho anh theo dõi | xem commit |
+| Thử tin trùng (cả 2 nhánh): SOUL.md không đủ, model free lúc thì báo "chờ duyệt" cho yêu cầu đã `done`, lúc thì hỏi xong vẫn gửi luôn. Sửa SOUL (đọc status trước, hỏi xong dừng lượt) và chặn bằng code: `k8s-action.sh request` từ chối cùng hành động + đối tượng trong 30 phút (in `REPEAT`), chỉ gửi khi có `--again` sau khi người dùng đồng ý (skill 1.3.0, bản ghi `~/.cache/k8s-action-recent` của hermes). Thử 09:33–09:36: tin trùng thì hỏi; "không" thì "Đã hủy."; "có" thì gửi yêu cầu mới, tin duyệt trả lời vào tin. Các yêu cầu thử đều bấm Từ chối, demo chỉ restart 1 lần (09:21) | Kiểm 881e6f6 | 7627076, 6ce83eb |
+
 ## 07/12/2026
 
 | Thay đổi | Lý do | Commit |

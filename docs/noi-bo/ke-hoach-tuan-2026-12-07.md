@@ -14,8 +14,8 @@ Lab `talos-kvm`. Mỗi ngày: bật host2, đăng nhập portal, kiểm sáng; c
 |---|---|---|
 | T2 07/12 | Cả ngày | Kiểm sáng sau khởi động lạnh (5 mục), quyết rule `KubeAPIShortOutage`; Hermes: kiểm approver, thử restart demo qua Telegram; kế hoạch tuần |
 | T3 08/12 | Sáng tới 10:45, chiều tới 15:30 | Kiểm sáng: KSM không còn restart lúc khởi động lạnh, `KubeAPIShortOutage` không bật, image-scan 09:45 `critical_images=0`. (nginx, orphans, timeout Hermes đã xong 07/12) |
-| T4 09/12 | Sáng | Hermes: tin trùng phải hỏi "tạo yêu cầu mới?" (SOUL.md); cân nhắc supergroup để tin duyệt trả lời vào tin gốc |
-| T5 10/12 | Sáng tới 10:45, chiều tới 15:30 | Kiểm lại nginx và Longhorn release; nếu nginx vẫn chưa có: chọn giữa gia hạn ignore (ghi lý do) hoặc build image nginx từ nguồn đã vá |
+| T4 09/12 | Sáng | Kiểm sáng: `AlertmanagerClusterDown` không bật lúc khởi động lạnh (adf2d69), tin cảnh báo Telegram vẫn tới group cảnh báo. (Hermes tin trùng, supergroup đã xong 08/12) |
+| T5 10/12 | Sáng tới 10:45, chiều tới 15:30 | Kiểm lại Longhorn release (08/12: mới nhất 1.12.2, 1.10.5, chưa có 1.13.1 hay rc). nginx không còn việc (1.31.7 từ 07/12, vẫn là tag mới nhất 08/12) |
 | T6 11/12 | Cả ngày | Nếu Longhorn 1.13.1 ra: soạn `ke-hoach-longhorn-1.13.1.md` (chưa nâng). Tổng kết tuần vào `bao-cao.md` |
 
 Nâng Longhorn là việc lớn: chỉ lập kế hoạch tuần này, chạy khi có ngày trống cả ngày và đã có bản Velero mới.

@@ -1,6 +1,6 @@
 # Đề xuất: Hermes được làm một số việc, có người duyệt (04/12/2026)
 
-Trạng thái: **bước 1 xong 04/12** (namespace `demo`; chiều 04/12 mở thêm `traefik`, `keycloak` chỉ restart và xoá pod lỗi, `audit.log` xoay vòng bằng logrotate; thử restart demo-app qua group 13:36 đạt). Người duyệt: mọi thành viên group (Hưng chọn 04/12, `APPROVERS=*`); chỉ nhận bấm từ đúng group. Bối cảnh: [de-xuat-hermes-agent.md](de-xuat-hermes-agent.md).
+Trạng thái: **bước 1 xong 04/12** (namespace `demo`; chiều 04/12 mở thêm `traefik`, `keycloak` chỉ restart và xoá pod lỗi, `audit.log` xoay vòng bằng logrotate; thử restart demo-app qua group 13:36 đạt). Người duyệt: mọi thành viên group (Hưng chọn 04/12, `APPROVERS=*`); chỉ nhận bấm từ đúng group. 08/12: group nâng lên supergroup và Talos Action làm admin (không quyền) để tin duyệt trả lời vào tin người hỏi; yêu cầu trùng (cùng hành động, đối tượng trong 30 phút) bị `k8s-action.sh` từ chối (`REPEAT`) cho tới khi người dùng đồng ý, khi đó Hermes chạy lại với `--again`. Bối cảnh: [de-xuat-hermes-agent.md](de-xuat-hermes-agent.md).
 
 ## 1. Yêu cầu
 
@@ -22,9 +22,10 @@ Tách người yêu cầu và người thực thi: Hermes chỉ được **gửi
 
 ```
 Hermes (chỉ đọc)
-  -> skill k8s-action: ghi yêu cầu vào /var/lib/k8s-action/pending/ (hành động, đối tượng, lý do)
+  -> skill k8s-action: ghi yêu cầu vào /var/lib/k8s-action/inbox/ (hành động, đối tượng, lý do)
+       trùng yêu cầu trong 30 phút: từ chối, hỏi người dùng trước (--again)
   -> dịch vụ k8s-action-approver trên host2 (user riêng, không phải hermes)
-       gửi tin vào group kèm nút Duyệt / Từ chối
+       gửi tin vào group kèm nút Duyệt / Từ chối, trả lời vào tin người hỏi
        nhận bấm từ mọi thành viên của group (APPROVERS=*), có thể đổi về danh sách ID
        quá 10 phút không ai bấm thì huỷ
   -> chạy bằng service account hermes-actor (quyền đúng các hành động dưới)
