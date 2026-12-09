@@ -1,5 +1,5 @@
 # MySQL 8.4 LTS, 2 pods, asynchronous GTID replication set up by hand (ke-hoach-db-ha.md 4.2).
-# mysql-0 starts as primary, mysql-1 as replica with super_read_only. Replication itself
+# mysql-0 starts as primary, mysql-1 as replica with super_read_only (from its second start on). Replication itself
 # (CHANGE REPLICATION SOURCE TO ...) is run by hand once, so the steps stay visible.
 # Image: docker.io/library/mysql:8.4.13-oraclelinux9 (latest 8.4 on 09/12/2026), uid 999.
 # Placement: one pod per worker (required anti-affinity). No toleration for cloud=gcp, so never w3.
@@ -53,7 +53,9 @@ spec:
                 echo "[mysqld]"
                 echo "server_id = $((100 + ord))"
                 echo "report_host = ${HOSTNAME}.mysql-headless.mysql.svc.cluster.local"
-                if [ "$ord" != "0" ]; then echo "super_read_only = ON"; fi
+                # Not on first boot: the image entrypoint must create users while the data
+                # directory is empty, and super_read_only would block it (09/12 mysql-1 failed so).
+                if [ "$ord" != "0" ] && [ -d /var/lib/mysql/mysql ]; then echo "super_read_only = ON"; fi
               } > /pod-conf/pod.cnf
               cat /pod-conf/pod.cnf
           resources:
@@ -64,6 +66,7 @@ spec:
             capabilities: {drop: [ALL]}
           volumeMounts:
             - {name: pod-conf, mountPath: /pod-conf}
+            - {name: data, mountPath: /var/lib/mysql, readOnly: true}
       containers:
         - name: mysql
           image: docker.io/library/mysql:8.4.13-oraclelinux9
