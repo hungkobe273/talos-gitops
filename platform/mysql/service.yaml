@@ -1,0 +1,39 @@
+# mysql-headless: stable DNS per pod (mysql-0.mysql-headless.mysql.svc), used by replication.
+# mysql-primary: writes. Selects the pod labelled db-role=primary; the label is set by hand
+#   (kubectl label pod mysql-0 db-role=primary) and moved on failover. A recreated pod loses it.
+# mysql-read: reads from any pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql-headless
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: mysql
+  ports:
+    - name: mysql
+      port: 3306
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql-primary
+spec:
+  selector:
+    app: mysql
+    db-role: primary
+  ports:
+    - name: mysql
+      port: 3306
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql-read
+spec:
+  selector:
+    app: mysql
+  ports:
+    - name: mysql
+      port: 3306

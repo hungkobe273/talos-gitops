@@ -1,0 +1,115 @@
+# MySQL 8.4 LTS, 2 pods, asynchronous GTID replication set up by hand (ke-hoach-db-ha.md 4.2).
+# mysql-0 starts as primary, mysql-1 as replica with super_read_only. Replication itself
+# (CHANGE REPLICATION SOURCE TO ...) is run by hand once, so the steps stay visible.
+# Image: docker.io/library/mysql:8.4.13-oraclelinux9 (latest 8.4 on 09/12/2026), uid 999.
+# Placement: one pod per worker (required anti-affinity). No toleration for cloud=gcp, so never w3.
+# No PriorityClass: under memory pressure these pods are evicted before Keycloak or Vault.
+# Data on local-path-retain: replication already keeps 2 copies, Longhorn would double HDD writes.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+  labels:
+    app: mysql
+spec:
+  serviceName: mysql-headless
+  replicas: 2
+  podManagementPolicy: OrderedReady
+  selector:
+    matchLabels:
+      app: mysql
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: mysql
+              topologyKey: kubernetes.io/hostname
+      terminationGracePeriodSeconds: 60
+      initContainers:
+        - name: pod-config
+          image: docker.io/library/mysql:8.4.13-oraclelinux9
+          command:
+            - bash
+            - -c
+            - |
+              set -e
+              ord=${HOSTNAME##*-}
+              {
+                echo "[mysqld]"
+                echo "server_id = $((100 + ord))"
+                echo "report_host = ${HOSTNAME}.mysql-headless.mysql.svc.cluster.local"
+                if [ "$ord" != "0" ]; then echo "super_read_only = ON"; fi
+              } > /pod-conf/pod.cnf
+              cat /pod-conf/pod.cnf
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: pod-conf, mountPath: /pod-conf}
+      containers:
+        - name: mysql
+          image: docker.io/library/mysql:8.4.13-oraclelinux9
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: mysql-secrets, key: root}
+          ports:
+            - {name: mysql, containerPort: 3306}
+          resources:
+            requests: {cpu: 100m, memory: 320Mi}
+            limits: {memory: 640Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          startupProbe:
+            exec:
+              command: [bash, -c, 'mysqladmin -uroot -p"$MYSQL_ROOT_PASSWORD" ping']
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: [bash, -c, 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT 1" >/dev/null']
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: [bash, -c, 'mysqladmin -uroot -p"$MYSQL_ROOT_PASSWORD" ping']
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/mysql}
+            - {name: config, mountPath: /etc/mysql/conf.d/lab.cnf, subPath: lab.cnf}
+            - {name: pod-conf, mountPath: /etc/mysql/conf.d/pod.cnf, subPath: pod.cnf}
+      volumes:
+        - name: config
+          configMap: {name: mysql-config}
+        - name: pod-conf
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path-retain
+        resources:
+          requests:
+            storage: 2Gi

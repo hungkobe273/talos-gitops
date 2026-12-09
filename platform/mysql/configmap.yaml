@@ -1,0 +1,24 @@
+# Shared my.cnf. server_id and read-only mode are written per pod by the init container
+# (conf.d/pod.cnf), because they depend on the pod ordinal.
+# Small-RAM settings (ke-hoach-db-ha.md 3.2): 128M buffer pool, no performance_schema.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-config
+data:
+  lab.cnf: |
+    [mysqld]
+    gtid_mode = ON
+    enforce_gtid_consistency = ON
+    log_bin = binlog
+    binlog_expire_logs_seconds = 259200
+    log_replica_updates = ON
+    relay_log = relay
+    skip_name_resolve = ON
+    innodb_buffer_pool_size = 128M
+    innodb_log_buffer_size = 8M
+    performance_schema = OFF
+    max_connections = 50
+    # HDD: flush binlog/redo once per second instead of every commit (may lose ~1 s on host crash).
+    sync_binlog = 0
+    innodb_flush_log_at_trx_commit = 2
