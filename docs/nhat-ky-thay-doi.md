@@ -8,6 +8,7 @@ Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đâ
 
 | Thay đổi | Lý do | Commit |
 |---|---|---|
+| Application Argo CD `mssql` viết sẵn, **chưa đăng ký**: `platform/mssql/argocd-application.yaml` (ngoài `argocd-apps/`, không trong kustomization), sync tay. Đăng ký bằng `git mv` sang `argocd-apps/mssql.yaml` khi w3 đang bật | Đưa SQL Server vào GitOps | xem commit |
 | Application Argo CD `redis` viết sẵn, **chưa đăng ký**: `platform/redis/argocd-application.yaml` (ngoài `argocd-apps/`, không trong kustomization), sync tay như mysql. Đăng ký bằng `git mv` sang `argocd-apps/redis.yaml` khi đến lượt Redis | Đưa Redis vào GitOps thay cho `kubectl apply -k` | xem commit |
 | Dashboard Grafana `Redis Sentinel (lab)` (**chưa apply**): ConfigMap `grafana_dashboard=1` trong `platform/redis`, gốc dashboard 763 rev 6 + hàng Replication và Sentinel (vai trò từng pod, replica nối, độ trễ offset, ckquorum). 25 biểu thức PromQL kiểm bằng promtool | Xem failover trên biểu đồ | xem commit |
 | Redis Sentinel thêm giám sát (B2), vẫn **chưa apply**: sidecar `redis_exporter:v1.99.0` cho redis và sentinel, ServiceMonitor, PrometheusRule 5 alert (`RedisDown`, `RedisNoMaster`, `RedisMultipleMasters`, `RedisReplicaDisconnected`, `RedisSentinelQuorumLost`, ân hạn 20 phút sau boot cp1). RAM request tăng từ 200 lên khoảng 280 MiB. `promtool check rules`: 5 rule hợp lệ | Kế hoạch B2 | xem commit |

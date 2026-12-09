@@ -1,0 +1,24 @@
+# SQL Server 2022 Developer 1 instance trên w3 (ke-hoach-db-ha.md; không HA). CHƯA ĐĂNG KÝ: file này nằm ngoài
+# argocd-apps/ (root app chỉ theo dõi argocd-apps/) và không có trong kustomization.yaml, nên không ai apply nó.
+# Đăng ký khi w3 đang bật (08:15-17:15) và Vault đã có kv/mssql/mssql (platform/vault/mssql-secrets.sh):
+#   git mv platform/mssql/argocd-application.yaml argocd-apps/mssql.yaml
+# rồi commit, push; root app tạo Application "mssql" (không tự sync), Hưng sync tay. Lần đầu w3 tải image 2,34 GB.
+# Chỉ chiếm RAM w3 (request 2 GiB), không đụng w1, w2.
+# Ngoài giờ w3 tắt: pod Pending, Application báo Progressing/Degraded; đó là bình thường với app này.
+# Namespace "mssql" (nhãn PSA restricted) đến từ namespace.yaml trong thư mục, nên không cần CreateNamespace.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mssql
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:hungkobe273/talos-gitops.git
+    targetRevision: main
+    path: platform/mssql
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mssql

@@ -23,6 +23,14 @@ Vì sao w3: SQL Server cần tối thiểu 2 GB; w1, w2 chỉ còn khoảng 0,8�
 - Dữ liệu nằm trên đĩa w3 (local-path): mất VM w3 là mất dữ liệu. Chỉ dùng dữ liệu thử, không backup.
 - Job `image-scan` sẽ quét image này mỗi sáng; image lớn, có thể báo CVE của Ubuntu. Gỡ xong thì hết.
 
+## Đưa vào Argo CD (thay cho `kubectl apply -k`)
+
+`argocd-application.yaml` là Application `mssql` viết sẵn, **chưa đăng ký** (ngoài `argocd-apps/`, không có trong
+kustomization). Khi muốn chạy: tạo mật khẩu Vault (bước 1 dưới), rồi
+`git mv platform/mssql/argocd-application.yaml argocd-apps/mssql.yaml`, commit, push; root app tạo Application `mssql`
+không tự sync, Hưng sync tay lúc w3 đang bật. Gỡ: xoá `argocd-apps/mssql.yaml` rồi xoá namespace và PV như mục Gỡ
+(Application không có finalizer, giống mysql). Nếu đi đường Argo CD thì bỏ qua bước 2 (`kubectl apply -k`).
+
 ## Apply (Hưng chạy, CHANGE; giờ w3 đang bật, sau khi session MySQL xong)
 
 1. Mật khẩu trong Vault:
