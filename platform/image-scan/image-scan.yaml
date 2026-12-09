@@ -62,11 +62,11 @@ data:
   trivyignore.yaml: |
     vulnerabilities:
       - id: SUSE-SU-2026:4619-1
-        statement: "libexpat1 in Longhorn v1.13.0 images (5). No Longhorn 1.13.1 yet (checked 13/11); upgrade when released. Rechecked 27/11: still none; /proc/*/maps 25/11: no process loads libexpat. Extended to 31/12."
-        expired_at: 2026-12-31
+        statement: "libexpat1 in Longhorn v1.13.0 images (5). No Longhorn 1.13.1 yet (checked 13/11); upgrade when released. Rechecked 27/11: still none; /proc/*/maps 25/11: no process loads libexpat. Extended to 31/12. Rechecked 09/12: latest 1.12.2 and 1.10.5, no 1.13.1 or rc; /proc/*/maps in every Longhorn container: none loads libexpat. Extended to 31/01/2027."
+        expired_at: 2027-01-31
       - id: GHSA-hq85-5cpj-mr62
-        statement: "uv in longhorn-instance-manager v1.13.0. Same as above; uv is not in PATH and never runs. Extended to 31/12."
-        expired_at: 2026-12-31
+        statement: "uv in longhorn-instance-manager v1.13.0. Same as above; uv is not in PATH and never runs. Extended to 31/12. Rechecked 09/12: uv only in the image, not in PATH, no process maps it. Extended to 31/01/2027."
+        expired_at: 2027-01-31
   scan.sh: |
     #!/bin/sh
     # One failed pull must not hide the other results: only CRITICAL (exit 10) fails the Job.

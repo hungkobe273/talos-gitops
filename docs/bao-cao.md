@@ -199,7 +199,7 @@ push code (talos-demo-app)
 | 30/11 | Bộ lọc endpoint KubeSpan trên w3. VictoriaLogs về w2. metrics-server. CRD VolumeSnapshot. Skill báo cáo log hằng ngày. Bắt đầu cắt chuỗi Prometheus |
 | 01/12 | Argo CD bỏ thêm chuỗi metric. Khắc phục sự cố w3: KubeSpan đi qua tunnel TLS qua jenkins-1 (wstunnel) ([bao-cao-su-co-w3.md](bao-cao-su-co-w3.md)) |
 | 02–04/12 | Tunnel w3 tự lên sau khởi động lạnh (3 lần). Prometheus bớt chuỗi (head khoảng 74 nghìn), request RAM 704Mi -> 600Mi, không OOM. Hermes: MCP Kubernetes chỉ đọc, skill `k8s-pod-logs` (che IP, secret), fallback Gemini khi OpenRouter lỗi; bỏ ý dùng 9router. Gia hạn 4 CVE nginx tới 31/12. 04/12: Prometheus `scrapeTimeout` 10s -> 25s (scrape apiserver qua tunnel chạm timeout, báo giả `KubeAPIShortOutage`); `DemoAppDown` ân hạn 20 phút sau boot; watchdog tự xoá pod `Succeeded` sót sau tắt cụm; key OpenRouter mới cho Hermes (tới 04/03/2027), thử Hermes chỉ chạy Gemini (chạy được nhưng chậm 2–8 lần); Hermes hỏi RAM node dùng `kubectl top nodes` (6 request còn 2). Rút gọn docs sự cố w3 |
-| 07–08/12 | Bớt báo giả lúc khởi động lạnh: `KubeAPIShortOutage` cần 3 lần hỏng/5 phút, KSM liveness nới, `AlertmanagerClusterDown` ân hạn 20 phút sau boot. CVE nginx tunnel-proxy hết (1.31.7). Hermes: group lên supergroup, tin duyệt trả lời vào tin gốc, chặn yêu cầu trùng bằng script |
+| 07–11/12 | Bớt báo giả lúc khởi động lạnh: `KubeAPIShortOutage` cần 3 lần hỏng/5 phút, KSM liveness nới, `AlertmanagerClusterDown` ân hạn 20 phút sau boot. CVE nginx tunnel-proxy hết (1.31.7); 2 CVE Longhorn gia hạn tới 31/01/2027 (chưa có 1.13.1, không tiến trình nào nạp thư viện lỗi). Hermes: group lên supergroup, tin duyệt trả lời vào tin gốc, chặn yêu cầu trùng bằng script; audit phần LLM (34 lỗi, không còn high), hook chặn đọc `~/.hermes`, `~/.kube`, `.env` và gửi file ra ngoài, approver chỉ nhận file thường nhỏ, bot không đưa lại lệnh bị chặn (thử qua Telegram 09/12). Kế hoạch MySQL primary-replica và Redis HA (08/12), triển khai 09/12: bổ sung. Thứ Sáu 11/12: bổ sung |
 
 ## 8. Sự cố đã gặp và cách xử lý
 
@@ -236,4 +236,5 @@ push code (talos-demo-app)
 | 31/12/2026 | 4 CVE nginx-unprivileged 1.30.6 (gcp-tools) và các CVE gia hạn trong `platform/image-scan/image-scan.yaml` | Đổi tag khi có 1.30.7-alpine-slim, không thì xét lại |
 | 13/01/2027 | Token `ghcr-pull` | Tạo token mới, cập nhật Sealed Secret |
 | 22/01/2027 | Hết trial Google Cloud (300 USD) | Từ đây là tiền thật; xem lại w3, jenkins-1, GitLab, SonarQube |
+| 31/01/2027 | 2 CVE Longhorn v1.13.0 (libexpat1, uv) gia hạn trong `image-scan.yaml` | Nâng Longhorn khi có 1.13.1; nếu chưa có thì kiểm lại `/proc/*/maps` rồi xét gia hạn |
 | 04/03/2027 | Key OpenRouter của Hermes (`hermes-host2-2`, tạo 04/12, hạn mức 0 USD) hết hạn | Tạo key mới bằng `set-openrouter-key.sh`, restart gateway; Gemini là dự phòng |
