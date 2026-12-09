@@ -16,17 +16,28 @@ spec:
           # Exporter chạy nhưng không kết nối được Redis, hoặc target exporter không scrape được.
           expr: |
             (redis_up{namespace="redis"} == 0 or up{namespace="redis"} == 0)
-            and on () (time() - node_boot_time_seconds{instance="10.10.10.11:9100"}) > 1200
+            and on () (time() - max(node_boot_time_seconds{instance="10.10.10.11:9100"})) > 1200
           for: 5m
           labels:
             severity: warning
           annotations:
             summary: Redis/sentinel {{ $labels.pod }} không phản hồi 5 phút.
-            description: 'Pod {{ $labels.pod }} (service {{ $labels.service }}) down. Kiểm: kubectl -n redis get pods -o wide; kubectl -n redis logs {{ $labels.pod }} -c redis'
+            description: 'Pod {{ $labels.pod }} (service {{ $labels.service }}) down. Kiểm: kubectl -n redis get pods -o wide; kubectl -n redis logs {{ $labels.pod }} --all-containers'
+        - alert: RedisPodsNotReady
+          # Pod mất hẳn (Pending vì thiếu RAM, bị đẩy) thì không có series redis_up/up nên RedisDown không bắn (rà 09/12).
+          expr: |
+            (kube_statefulset_replicas{namespace="redis"} - kube_statefulset_status_replicas_ready{namespace="redis"}) > 0
+            and on () (time() - max(node_boot_time_seconds{instance="10.10.10.11:9100"})) > 1200
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: StatefulSet {{ $labels.statefulset }} thiếu {{ $value }} pod Ready 10 phút.
+            description: 'Kiểm: kubectl -n redis get pods -o wide; kubectl -n redis describe pod (Pending vì RAM?)'
         - alert: RedisNoMaster
           expr: |
-            (count(redis_instance_info{namespace="redis",role="master"}) or on () vector(0)) == 0
-            and on () (time() - node_boot_time_seconds{instance="10.10.10.11:9100"}) > 1200
+            (count(redis_instance_info{namespace="redis",service="redis-metrics",role="master"}) or on () vector(0)) == 0
+            and on () (time() - max(node_boot_time_seconds{instance="10.10.10.11:9100"})) > 1200
           for: 2m
           labels:
             severity: critical
@@ -35,7 +46,9 @@ spec:
             description: 'Kiểm: kubectl -n redis exec sentinel-0 -c sentinel -- redis-cli -p 26379 sentinel masters'
         - alert: RedisMultipleMasters
           # Split brain: hai pod cùng nhận là master (thường thoáng qua lúc master cũ lên lại).
-          expr: count(redis_instance_info{namespace="redis",role="master"}) > 1
+          expr: |
+            count(redis_instance_info{namespace="redis",service="redis-metrics",role="master"}) > 1
+            and on () (time() - max(node_boot_time_seconds{instance="10.10.10.11:9100"})) > 1200
           for: 2m
           labels:
             severity: critical
@@ -45,8 +58,10 @@ spec:
         - alert: RedisReplicaDisconnected
           # Master không có replica nào nối: mất bản sao, failover tiếp theo sẽ mất dữ liệu.
           expr: |
-            max(redis_connected_slaves{namespace="redis"}) < 1
-            and on () (time() - node_boot_time_seconds{instance="10.10.10.11:9100"}) > 1200
+            # Chỉ xét pod đang là master (rà 09/12: max trên mọi pod che master thứ hai lúc split brain).
+            min(redis_connected_slaves{namespace="redis",service="redis-metrics"}
+                * on (pod) group_left max by (pod) (redis_instance_info{namespace="redis",service="redis-metrics",role="master"})) < 1
+            and on () (time() - max(node_boot_time_seconds{instance="10.10.10.11:9100"})) > 1200
           for: 10m
           labels:
             severity: warning
@@ -54,10 +69,11 @@ spec:
             summary: Redis master không có replica nào nối 10 phút.
             description: 'Kiểm replica: kubectl -n redis exec redis-1 -c redis -- redis-cli info replication'
         - alert: RedisSentinelQuorumLost
-          # Ít hơn 2 sentinel đang chạy: master chết thì không failover được (quorum 2).
+          # Ít hơn 2 sentinel trả lời: master chết thì không failover được (quorum 2).
+          # Dùng redis_up (exporter nối được sentinel), không dùng up (chỉ đo exporter) - rà 09/12.
           expr: |
-            (count(up{namespace="redis",service="sentinel-metrics"} == 1) or on () vector(0)) < 2
-            and on () (time() - node_boot_time_seconds{instance="10.10.10.11:9100"}) > 1200
+            (count(redis_up{namespace="redis",service="sentinel-metrics"} == 1) or on () vector(0)) < 2
+            and on () (time() - max(node_boot_time_seconds{instance="10.10.10.11:9100"})) > 1200
           for: 5m
           labels:
             severity: warning

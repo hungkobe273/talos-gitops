@@ -33,12 +33,14 @@ Khi 6 pod Ready, tạo cluster (`redis-cli --cluster create` cần IP; client v�
 `cluster-preferred-endpoint-type hostname`):
 
 ```bash
-ssh -o BatchMode=yes kvm-host2 'date +%T; IPS=$(kubectl -n redis-cluster get pods -l app=redis-cluster -o jsonpath="{range .items[*]}{.status.podIP}:6379 {end}"); kubectl -n redis-cluster exec redis-cluster-0 -- sh -c "redis-cli --no-auth-warning -a \$REDISCLI_AUTH --cluster create $IPS --cluster-replicas 1 --cluster-yes"'
+ssh -o BatchMode=yes kvm-host2 'date +%T; IPS=$(kubectl -n redis-cluster get pods -l app=redis-cluster -o jsonpath="{range .items[*]}{.status.podIP}:6379 {end}"); kubectl -n redis-cluster exec redis-cluster-0 -- sh -c "redis-cli --cluster create $IPS --cluster-replicas 1 --cluster-yes"'
 ```
 
 `--cluster-replicas 1`: 3 node đầu làm master chia 16384 slot (0–5460, 5461–10922, 10923–16383), 3 node sau làm replica.
 redis-cli chỉ tránh đặt replica cùng IP với master; ở đây mỗi pod một IP nên **phải tự kiểm replica có
-nằm khác node với master của nó không**.
+nằm khác node với master của nó không**. Thứ tự IP theo danh sách API, không theo node, nên với 2 pod mỗi node
+gần như chắc có ít nhất một cặp master/replica cùng node: luôn chạy bước kiểm vị trí và đổi chéo dưới đây trước khi thử C1, C2.
+(`REDISCLI_AUTH` có sẵn trong container, `--cluster` cũng dùng nó, không cần `-a` nên mật khẩu không lộ trên dòng lệnh.)
 
 ## Kiểm slot và vị trí
 
@@ -51,7 +53,7 @@ ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis-cluster exec redis-cl
 ```
 
 ```bash
-ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis-cluster exec redis-cluster-0 -- sh -c "redis-cli --no-auth-warning -a \$REDISCLI_AUTH --cluster check 127.0.0.1:6379"'
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis-cluster exec redis-cluster-0 -- redis-cli --cluster check 127.0.0.1:6379'
 ```
 
 Mong đợi: `cluster_state:ok`, `cluster_slots_assigned:16384`, `cluster_size:3`, `known_nodes:6`; `--cluster check`
@@ -83,6 +85,13 @@ IP mới báo qua `cluster-announce-ip`) thành `slave`.
 C2, giả mất một node: xoá cùng lúc 2 pod trên một node. Nếu node đó chứa 2 master (hoặc master + replica của nó)
 thì slot của master đó không còn ai và cụm báo `cluster_state:fail`. Mục đích: thấy vì sao Redis Cluster cần đủ
 3 miền lỗi cho 3 master và replica phải lệch node.
+
+Nếu sau C2 hai pod tạo lại (IP mới) không tự nhập lại cụm (`cluster nodes` thấy `fail` hoặc `handshake` kéo dài), nối tay
+từ một pod còn sống tới IP mới:
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis-cluster get pods -o custom-columns=POD:.metadata.name,IP:.status.podIP; kubectl -n redis-cluster exec redis-cluster-0 -- redis-cli cluster meet <IP-mới> 6379'
+```
 
 Giới hạn: nếu cả 6 pod cùng tạo lại (khởi động lạnh) và đều đổi IP, các node có thể không tìm lại nhau
 (nodes.conf giữ IP cũ). Bài thực hành không giữ qua đêm; nếu xảy ra thì gỡ và tạo lại.

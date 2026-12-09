@@ -12,7 +12,9 @@ metadata:
 spec:
   serviceName: redis-headless
   replicas: 2
-  podManagementPolicy: OrderedReady
+  # Parallel: sau failover, master ghi trong sentinel có thể là redis-1. OrderedReady bắt redis-1 chờ redis-0
+  # Ready, redis-0 chờ sentinel, sentinel chờ tên redis-1 phân giải: kẹt lúc khởi động lạnh (rà 09/12).
+  podManagementPolicy: Parallel
   selector:
     matchLabels:
       app: redis
@@ -57,6 +59,7 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /config}
             - {name: run-conf, mountPath: /run-conf}
+            - {name: data, mountPath: /data}
       containers:
         - name: redis
           image: docker.io/library/redis:8.12.2-alpine

@@ -13,6 +13,8 @@ PrometheusRule từ datreeio/CRDs-catalog): 12/12 hợp lệ. Chưa chạy thử
 | StatefulSet `redis` (`redis:8.12.2-alpine`) | 2 | redis 64 / 160 MiB + exporter 16 / 48 MiB (init 16 MiB) | w1, w2 (anti-affinity bắt buộc) | 512Mi mỗi pod |
 | StatefulSet `sentinel` | 3 | sentinel 24 / 64 MiB + exporter 16 / 48 MiB (init 16 MiB) | w1, w2, cp1 (toleration control-plane) | 64Mi mỗi pod (`sentinel.conf`) |
 
+Cả redis và sentinel khởi động song song (`Parallel`).
+
 **RAM ước tính (request): 2 x 80 + 3 x 40 = 280 MiB** (w1 khoảng 120 MiB, w2 khoảng 120 MiB, cp1 40 MiB).
 Exporter `oliver006/redis_exporter:v1.99.0` chạy sidecar trong cả redis và sentinel (bước B2). Không PriorityClass: thiếu RAM thì các pod này bị đẩy trước Keycloak, Vault.
 
@@ -34,12 +36,13 @@ Exporter `oliver006/redis_exporter:v1.99.0` chạy sidecar trong cả redis và 
 | Alert | Điều kiện | Mức |
 |---|---|---|
 | `RedisDown` | `redis_up == 0` hoặc target exporter `up == 0`, 5 phút | warning |
+| `RedisPodsNotReady` | StatefulSet thiếu pod Ready 10 phút (Pending vì RAM, bị đẩy) | warning |
 | `RedisNoMaster` | không pod nào `role=master`, 2 phút | critical |
 | `RedisMultipleMasters` | hơn 1 master, 2 phút (split brain) | critical |
 | `RedisReplicaDisconnected` | master không có replica nào nối, 10 phút | warning |
-| `RedisSentinelQuorumLost` | dưới 2 sentinel chạy, 5 phút | warning |
+| `RedisSentinelQuorumLost` | dưới 2 sentinel trả lời (`redis_up` của exporter sentinel), 5 phút | warning |
 
-Đã kiểm 09/12: `promtool check rules` (trong pod Prometheus của cụm, đọc từ stdin): 5 rule hợp lệ.
+Đã kiểm 09/12: `promtool check rules` (trong pod Prometheus của cụm, đọc từ stdin): 6 rule hợp lệ (sau bản rà 09/12).
 Thử sau khi apply: R1 (xoá master) không được làm bắn `RedisNoMaster` vì failover nhanh hơn 2 phút;
 `kubectl -n redis scale sts sentinel --replicas=1` thì sau khoảng 5 phút `RedisSentinelQuorumLost` báo Telegram, scale lại 3.
 Xem metric: Prometheus `redis_instance_info{namespace="redis"}`, `redis_sentinel_master_ok_sentinels`.
@@ -135,6 +138,12 @@ dữ liệu trên node (thư mục `/var/mnt/local-path-provisioner/pvc-...` the
 Vault: `vault kv metadata delete kv/redis/redis` (nếu bài Cluster không còn dùng). Xoá `/tmp/redis-manifests` trên host2.
 
 ## Giới hạn đã biết
+
+- Mật khẩu nằm dạng rõ trong `/data/sentinel.conf` (PVC) và `redis.conf` (emptyDir); thư mục PV local-path trên node
+  có quyền 0777. Chấp nhận được cho lab (đã ghi khi rà 09/12).
+- Khởi động lạnh: pod redis đã từng chạy chờ sentinel trả lời master (tối đa 2 phút rồi restart thử lại), không tự
+  nhận master. Cần kiểm thật lần khởi động lạnh đầu tiên: sentinel có giữ đúng master sau failover không
+  (`sentinel get-master-addr-by-name`), và `redis_instance_info{service="sentinel-metrics"}` không mang `role="master"`.
 
 - Client phải hỗ trợ Sentinel (hỏi master qua Service `sentinel:26379`), không có Service trỏ cố định vào master.
 - Hai worker cùng một host2: mất host2 là mất hết, Sentinel chỉ chống lỗi pod/VM.

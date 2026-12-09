@@ -19,7 +19,7 @@ và failover tự động trên K8s cần phần mềm thương mại (xem `docs
 
 Vì sao w3: SQL Server cần tối thiểu 2 GB; w1, w2 chỉ còn khoảng 0,8–1 GiB request trống, w3 còn khoảng 4,7 GiB (đo 09:04).
 Đổi lại:
-- w3 tắt ngoài giờ 08:15–17:15 và mất kết nối khi jenkins-1 tắt: ngoài giờ pod `Pending`, không sao.
+- w3 tắt ngoài giờ 08:15–17:15 và mất kết nối khi jenkins-1 tắt: ngoài giờ pod kẹt `Terminating`/`Unknown` trên node NotReady (StatefulSet không tạo lại tới khi w3 lên), Argo CD báo Degraded; w3 lên lại thì pod tự chạy. Không sao với app này.
 - Dữ liệu nằm trên đĩa w3 (local-path): mất VM w3 là mất dữ liệu. Chỉ dùng dữ liệu thử, không backup.
 - Job `image-scan` sẽ quét image này mỗi sáng; image lớn, có thể báo CVE của Ubuntu. Gỡ xong thì hết.
 
