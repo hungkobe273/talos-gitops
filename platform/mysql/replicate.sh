@@ -8,7 +8,7 @@ export KUBECONFIG="$HOME/talos-kvm/kubeconfig"
 src=${1:?source pod}; rep=${2:?replica pod}
 ns=mysql
 sec() { kubectl -n $ns get secret mysql-secrets -o go-template="{{index .data \"$1\" | base64decode}}"; }
-sql() { kubectl -n $ns exec -i "$1" -c mysql -- sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" 2>&1 | grep -v "Using a password"'; }
+sql() { kubectl -n $ns exec -i "$1" -c mysql -- sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" 2>&1 | { grep -v "Using a password" || true; }'; }
 repl=$(sec repl); app=$(sec app)
 
 echo "$(date +%T) $src: users repl, app; database lab"
