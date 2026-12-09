@@ -35,6 +35,5 @@ kubectl -n $ns label pod "$rep" db-role- >/dev/null 2>&1 || true
 kubectl -n $ns label pod "$src" db-role=primary --overwrite
 sleep 3
 sql "$rep" <<'SQL'
-SELECT SERVICE_STATE AS io FROM performance_schema.replication_connection_status;
 SHOW REPLICA STATUS\G
 SQL
