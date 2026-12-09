@@ -43,7 +43,8 @@ Exporter `oliver006/redis_exporter:v1.99.0` chạy sidecar trong cả redis và 
 Thử sau khi apply: R1 (xoá master) không được làm bắn `RedisNoMaster` vì failover nhanh hơn 2 phút;
 `kubectl -n redis scale sts sentinel --replicas=1` thì sau khoảng 5 phút `RedisSentinelQuorumLost` báo Telegram, scale lại 3.
 Xem metric: Prometheus `redis_instance_info{namespace="redis"}`, `redis_sentinel_master_ok_sentinels`.
-Dashboard Grafana chưa thêm (có thể nhập dashboard 763 của redis_exporter qua ConfigMap sidecar).
+Dashboard Grafana `Redis Sentinel (lab)` (uid `redis-sentinel-lab`, file `grafana-dashboard.yaml`): dashboard 763 của
+redis_exporter + hàng "Replication và Sentinel". Lúc thử R1 mở panel "Vai trò từng pod" để thấy master chuyển pod.
 
 ## Apply (Hưng chạy, CHANGE; chỉ khi session MySQL không chạy gì lớn)
 

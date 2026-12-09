@@ -11,3 +11,4 @@ resources:
   - statefulset-sentinel.yaml
   - monitoring.yaml
   - prometheusrule.yaml
+  - grafana-dashboard.yaml
