@@ -1,0 +1,34 @@
+# SQL Server Always On AG lab (2 VM ngoài cụm K8s)
+
+Kế hoạch: `docs/ke-hoach-db-ha.md` mục 7. Hai VM `sql1` (10.20.0.11), `sql2` (10.20.0.12) trên mạng libvirt `sql-net` (NAT 10.20.0.0/24) của host2. Không thuộc cụm Talos, không Argo CD.
+
+Chỉ bật khi cụm K8s đã tắt (`~/bin/talos-cluster-stop.sh`), vì mỗi VM 2,5 GiB RAM.
+
+## Chuẩn bị (một lần, trên host2)
+
+1. Chép thư mục này lên host2: `scp -r host2/sqlserver-ag kvm-host2:~/sqlserver-ag-scripts` (từ laptop).
+2. Tạo file mật khẩu, không vào repo:
+   `mkdir -p ~/sqlserver-ag && cp ~/sqlserver-ag-scripts/secrets.env.example ~/sqlserver-ag/secrets.env && chmod 600 ~/sqlserver-ag/secrets.env`, rồi sửa 3 mật khẩu.
+
+Script tự tạo khoá `~/sqlserver-ag/id_ed25519` để host2 SSH vào VM (user `ubuntu`); khoá trong `~/.ssh/authorized_keys` của host2 cũng được đưa vào VM.
+
+## Các bước
+
+| Bước | Lệnh (trên host2) | Kiểm |
+|---|---|---|
+| 1 | `./01-net-vm.sh` | in hostname + IP mỗi VM, `sql1-to-sql2 ok` |
+| 2 | `./02-install-sql.sh` (hoặc `./02-install-sql.sh sql1`) | `hadr = 1`, edition Developer |
+| 3 | `./03-ag.sh` | hai bên `SYNCHRONIZED`; ghi ở primary, đọc được ở secondary |
+| 4 | `./04-failover.sh sql2` | `sql2` PRIMARY, số dòng `probe` không đổi; in thời gian đổi vai |
+| 4b | `./04-failover.sh sql1` | đưa vai về `sql1` |
+| kiểm | `./check.sh --no-write` | chỉ đọc |
+| tắt | `./stop.sh` | `virsh shutdown`, không xoá |
+| gỡ | `./05-remove.sh --yes` | xoá VM, đĩa, `sql-net`; giữ ảnh gốc |
+
+Failover với `CLUSTER_TYPE = NONE` chỉ có lệnh `FORCE_FAILOVER_ALLOW_DATA_LOSS`. Theo cách Microsoft hướng dẫn cho failover có kế hoạch, script đặt `REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT = 1`, hạ primary cũ xuống secondary trước, rồi mới force trên máy mới, cuối cùng `SET HADR RESUME` ở máy cũ, nên không mất dữ liệu. Khi primary cũ chết hẳn: `./04-failover.sh sql2 --down`, sau đó `./04-failover.sh rejoin sql1`.
+
+Mật khẩu chỉ đi qua stdin của SSH (biến `SQLCMDPASSWORD`, `:setvar`), không nằm trên dòng lệnh. Certificate chép sql1 -> sql2 qua pipe, không lưu ở host2.
+
+## Còn lại
+
+Bước 5 (Pacemaker, `CLUSTER_TYPE = EXTERNAL`, listener 10.20.0.20, trọng tài thứ ba) làm ngày khác.

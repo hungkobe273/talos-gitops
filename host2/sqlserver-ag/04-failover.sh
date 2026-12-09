@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Step 4 (CHANGE, run on host2): manual failover for CLUSTER_TYPE = NONE.
+#   ./04-failover.sh sql2          planned: demote current primary, force on sql2, resume old primary
+#   ./04-failover.sh sql2 --down   old primary unreachable: only force on sql2 (may lose data);
+#                                  later run ./04-failover.sh rejoin sql1
+source "$(dirname "$0")/env.sh"
+load_secrets
+S=$SCRIPT_DIR/sql
+
+if [[ ${1:-} == rejoin ]]; then
+  old=${2:?vm}
+  log "$old: demote + resume"
+  run_sql "$old" "$S/31-demote.sql"; run_sql "$old" "$S/33-resume.sql"
+  "$SCRIPT_DIR/check.sh"; exit 0
+fi
+
+new=${1:?target vm (sql1|sql2)}
+old=$([[ $new == sql1 ]] && echo sql2 || echo sql1)
+t0=$(date +%s.%N)
+log "failover $old -> $new ${2:-planned}"
+if [[ ${2:-} != --down ]]; then
+  run_sql "$old" "$S/30-require-sync.sql"
+  run_sql "$new" /dev/stdin <<<"SET NOCOUNT ON; SELECT synchronization_state_desc FROM sys.dm_hadr_database_replica_states WHERE is_local=1;"
+  run_sql "$old" "$S/31-demote.sql"
+fi
+run_sql "$new" "$S/32-force-failover.sql"
+t1=$(date +%s.%N)
+if [[ ${2:-} != --down ]]; then
+  run_sql "$old" "$S/33-resume.sql"
+  run_sql "$new" "$S/30-require-sync.sql"
+fi
+log "role switch took $(awk "BEGIN{printf \"%.1f\", $t1-$t0}")s"
+"$SCRIPT_DIR/check.sh"

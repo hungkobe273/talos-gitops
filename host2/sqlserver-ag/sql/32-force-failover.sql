@@ -1,0 +1,3 @@
+-- new primary: the only failover command for CLUSTER_TYPE = NONE.
+ALTER AVAILABILITY GROUP ag1 FORCE_FAILOVER_ALLOW_DATA_LOSS;
+GO
