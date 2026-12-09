@@ -1,0 +1,42 @@
+# redis-headless: DNS ổn định redis-0/redis-1.redis-headless.redis.svc.cluster.local.
+# publishNotReadyAddresses để sentinel và replica phân giải được tên ngay cả khi pod chưa Ready.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-headless
+  namespace: redis
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: redis
+  ports:
+    - name: redis
+      port: 6379
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sentinel-headless
+  namespace: redis
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: sentinel
+  ports:
+    - name: sentinel
+      port: 26379
+---
+# Client hỏi sentinel qua Service này: SENTINEL get-master-addr-by-name mymaster
+apiVersion: v1
+kind: Service
+metadata:
+  name: sentinel
+  namespace: redis
+spec:
+  selector:
+    app: sentinel
+  ports:
+    - name: sentinel
+      port: 26379

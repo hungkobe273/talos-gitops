@@ -1,0 +1,9 @@
+# Namespace riêng, PSA restricted như keycloak. Khi đăng ký Application có thể chuyển sang
+# managedNamespaceMetadata; để ở đây cho bản apply tay đầu tiên.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: redis
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted

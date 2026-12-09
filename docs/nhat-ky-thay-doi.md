@@ -4,6 +4,12 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 09/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| Manifest Redis viết sẵn, **chưa apply**, không có Application Argo CD: `platform/redis` (Sentinel: 2 redis + 3 sentinel, `redis:8.12.2-alpine`, request khoảng 200 MiB), `platform/redis-cluster` (6 pod 3 master + 3 replica, khoảng 288 MiB, bài thực hành rồi gỡ), mật khẩu Vault `kv/redis/redis` qua ExternalSecret (`platform/vault/redis-secrets.sh`). Kiểm `kubeconform -strict`: hợp lệ. Ghi chú lý thuyết `ly-thuyet-db-ha.md` (replication, GTID, failover, SQL Server AG, Redis RDB/AOF, Sentinel và Cluster) | Việc anh giao 08/12, bước B1/B6 | xem commit |
+
 ## 08/12/2026
 
 | Thay đổi | Lý do | Commit |

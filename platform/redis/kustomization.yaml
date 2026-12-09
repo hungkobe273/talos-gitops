@@ -1,0 +1,11 @@
+# CHƯA đăng ký Application Argo CD: thư mục này không app nào theo dõi, push không tự triển khai.
+# Apply tay theo README.md (kubectl apply -k platform/redis).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - externalsecret.yaml
+  - configmap.yaml
+  - services.yaml
+  - statefulset-redis.yaml
+  - statefulset-sentinel.yaml

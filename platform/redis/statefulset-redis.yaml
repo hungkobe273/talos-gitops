@@ -1,0 +1,104 @@
+# Redis 1 master + 1 replica. Vai trò không cố định: sentinel promote replica khi master chết,
+# init container hỏi sentinel để pod tạo lại biết mình là replica của ai.
+# Đặt w1, w2 (anti-affinity bắt buộc). Không toleration nên không lên cp1 và w3 (taint cloud=gcp:
+# w3 đi qua wstunnel, mất gói, tắt ngoài giờ). Không PriorityClass: thiếu RAM thì bị đẩy trước.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  namespace: redis
+  labels:
+    app: redis
+spec:
+  serviceName: redis-headless
+  replicas: 2
+  podManagementPolicy: OrderedReady
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app: redis
+      initContainers:
+        - name: config
+          image: docker.io/library/redis:8.12.2-alpine
+          command: ["sh", "/config/init-redis.sh"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-auth
+                  key: password
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 32Mi}
+          securityContext: &csc
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: run-conf, mountPath: /run-conf}
+      containers:
+        - name: redis
+          image: docker.io/library/redis:8.12.2-alpine
+          command: ["redis-server", "/run-conf/redis.conf"]
+          ports:
+            - {name: redis, containerPort: 6379}
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: redis-auth
+                  key: password
+          resources:
+            # maxmemory 64mb + overhead; limit chừa chỗ cho fork lúc BGSAVE/AOF rewrite.
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 160Mi}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli ping | grep -q PONG"]
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: 6379}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          securityContext: *csc
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: run-conf, mountPath: /run-conf}
+      volumes:
+        - name: config
+          configMap:
+            name: redis-config
+        - name: run-conf
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path-retain
+        resources:
+          requests:
+            storage: 512Mi

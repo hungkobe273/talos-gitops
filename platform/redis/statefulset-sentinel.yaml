@@ -1,0 +1,101 @@
+# 3 sentinel, quorum 2. Anti-affinity bắt buộc theo node + toleration control-plane: 2 worker chỉ
+# chứa 2 pod nên pod thứ 3 phải lên cp1 (miền lỗi thứ ba). Không lên w3 (không toleration cloud=gcp):
+# tunnel đứt thì sentinel ở w3 báo master chết giả.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: sentinel
+  namespace: redis
+  labels:
+    app: sentinel
+spec:
+  serviceName: sentinel-headless
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app: sentinel
+  template:
+    metadata:
+      labels:
+        app: sentinel
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app: sentinel
+      initContainers:
+        - name: config
+          image: docker.io/library/redis:8.12.2-alpine
+          command: ["sh", "/config/init-sentinel.sh"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-auth
+                  key: password
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 32Mi}
+          securityContext: &csc
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: data, mountPath: /data}
+      containers:
+        - name: sentinel
+          image: docker.io/library/redis:8.12.2-alpine
+          command: ["redis-sentinel", "/data/sentinel.conf"]
+          ports:
+            - {name: sentinel, containerPort: 26379}
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: redis-auth
+                  key: password
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {memory: 64Mi}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli -p 26379 ping | grep -q PONG"]
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: 26379}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          securityContext: *csc
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: config
+          configMap:
+            name: redis-config
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path-retain
+        resources:
+          requests:
+            storage: 64Mi

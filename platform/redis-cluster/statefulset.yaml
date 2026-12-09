@@ -1,0 +1,108 @@
+# Bài thực hành ngắn: 6 pod (3 master + 3 replica), mỗi node w1, w2, cp1 hai pod (topologySpread,
+# toleration control-plane). Không lên w3 (không toleration cloud=gcp). Vai trò master/replica do
+# `redis-cli --cluster create` chia, xem README. Thực hành xong thì gỡ.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis-cluster
+  namespace: redis-cluster
+  labels:
+    app: redis-cluster
+spec:
+  serviceName: redis-cluster-headless
+  replicas: 6
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app: redis-cluster
+  template:
+    metadata:
+      labels:
+        app: redis-cluster
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: redis-cluster
+          # Chỉ tính node pod được phép lên (bỏ w3 bị taint) để chia đều 2-2-2.
+          nodeTaintsPolicy: Honor
+      initContainers:
+        - name: config
+          image: docker.io/library/redis:8.12.2-alpine
+          command: ["sh", "/config/init.sh"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: redis-auth, key: password}
+            - name: POD_IP
+              valueFrom:
+                fieldRef: {fieldPath: status.podIP}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 32Mi}
+          securityContext: &csc
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: run-conf, mountPath: /run-conf}
+      containers:
+        - name: redis
+          image: docker.io/library/redis:8.12.2-alpine
+          command: ["redis-server", "/run-conf/redis.conf"]
+          ports:
+            - {name: redis, containerPort: 6379}
+            - {name: bus, containerPort: 16379}
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef: {name: redis-auth, key: password}
+          resources:
+            requests: {cpu: 10m, memory: 48Mi}
+            limits: {memory: 96Mi}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli ping | grep -q PONG"]
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: 6379}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          securityContext: *csc
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: run-conf, mountPath: /run-conf}
+      volumes:
+        - name: config
+          configMap:
+            name: redis-cluster-config
+        - name: run-conf
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path-retain
+        resources:
+          requests:
+            storage: 256Mi

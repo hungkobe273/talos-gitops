@@ -1,0 +1,113 @@
+# Redis Sentinel (1 master, 1 replica, 3 sentinel)
+
+Trạng thái 09/12/2026: **manifest đã viết, chưa apply**. Thư mục chưa có Application Argo CD
+(không có `argocd-apps/redis.yaml`), nên push không tự triển khai. Kế hoạch: `docs/ke-hoach-db-ha.md` mục 2, bước B1.
+
+Đã kiểm: `kubectl kustomize` + `kubeconform -strict` (schema K8s 1.34 + CRD ExternalSecret từ
+datreeio/CRDs-catalog): 8/8 hợp lệ. Chưa chạy thử image trên laptop (Docker Desktop tắt).
+
+## Thành phần
+
+| Đối tượng | Số pod | Request / limit RAM | Đặt ở | PVC (`local-path-retain`) |
+|---|---|---|---|---|
+| StatefulSet `redis` (`redis:8.12.2-alpine`) | 2 | 64 / 160 MiB (init 16 MiB) | w1, w2 (anti-affinity bắt buộc) | 512Mi mỗi pod |
+| StatefulSet `sentinel` | 3 | 24 / 64 MiB (init 16 MiB) | w1, w2, cp1 (toleration control-plane) | 64Mi mỗi pod (`sentinel.conf`) |
+
+**RAM ước tính (request): 2 x 64 + 3 x 24 = 200 MiB** (w1 khoảng 88 MiB, w2 khoảng 88 MiB, cp1 24 MiB).
+Chưa có exporter (bước B2). Không PriorityClass: thiếu RAM thì các pod này bị đẩy trước Keycloak, Vault.
+
+- Mật khẩu: ExternalSecret `redis-auth` đọc Vault `kv/redis/redis` key `password` (một mật khẩu cho
+  `requirepass`, `masterauth`, `sentinel auth-pass`, `sentinel sentinel-pass`).
+- Tên ổn định: `redis-N.redis-headless.redis.svc.cluster.local`; sentinel `resolve-hostnames yes`,
+  `announce-hostnames yes`; replica báo tên DNS (`replica-announce-ip`).
+- Init container của redis hỏi các sentinel master hiện tại; không ai trả lời (lần đầu) thì `redis-0`
+  làm master. Nhờ vậy master cũ lên lại sẽ tự làm replica.
+- `sentinel.conf` trên PVC: sentinel tự ghi master hiện tại, khởi động lạnh không nhận nhầm master cũ.
+- `down-after-milliseconds 5000`, quorum 2, `failover-timeout 60000`.
+- Redis: `maxmemory 64mb allkeys-lru`, AOF `everysec` + RDB, root filesystem chỉ đọc, uid 999.
+
+## Apply (Hưng chạy, CHANGE; chỉ khi session MySQL không chạy gì lớn)
+
+Đo RAM trước:
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl top nodes; for n in talos-hdl-7jo talos-iv6-z5m; do kubectl describe node $n | sed -n "/Allocated resources/,/Events/p" | grep memory; done'
+```
+
+1. Tạo mật khẩu trong Vault (không in ra), cùng cách với MySQL:
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; cd ~/talos-gitops && git pull -q --rebase && sh platform/vault/run-configure.sh redis-secrets.sh'
+```
+
+   (Đường dẫn repo trên host2 theo lần chạy `mysql-secrets.sh`; policy `eso-read` đọc được `kv/data/*`.)
+
+2. Chép thư mục lên host2 rồi apply:
+
+```bash
+scp -r platform/redis kvm-host2:/tmp/redis-manifests
+```
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl apply -k /tmp/redis-manifests && kubectl -n redis get externalsecret,secret'
+```
+
+3. Chờ Ready (sentinel chạy song song, redis lần lượt redis-0 rồi redis-1):
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis get pods -o wide; kubectl -n redis get pvc'
+```
+
+4. Kiểm vai trò:
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; for p in redis-0 redis-1; do echo == $p; kubectl -n redis exec $p -c redis -- redis-cli --no-auth-warning info replication | grep -E "^role|connected_slaves|master_host|master_link_status"; done; kubectl -n redis exec sentinel-0 -- redis-cli -p 26379 sentinel get-master-addr-by-name mymaster; kubectl -n redis exec sentinel-0 -- redis-cli -p 26379 sentinel ckquorum mymaster'
+```
+
+Mong đợi: redis-0 `role:master`, `connected_slaves:1`; redis-1 `master_link_status:up`; `ckquorum` trả `OK 3 usable Sentinels`.
+
+(`REDISCLI_AUTH` có sẵn trong container nên `redis-cli` không cần `-a`, mật khẩu không hiện trên dòng lệnh.)
+
+## Thử failover
+
+R1, xoá master. Mở 2 lệnh: một vòng ghi để đo gián đoạn, một lệnh xoá.
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis exec sentinel-0 -- sh -c "for i in \$(seq 1 60); do M=\$(redis-cli -p 26379 sentinel get-master-addr-by-name mymaster | head -1); R=\$(redis-cli -h \$M set k\$i \$(date +%T) 2>&1); echo \$(date +%T) \$M \$R; sleep 1; done"'
+```
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis delete pod redis-0 --wait=false'
+```
+
+Đo: thời gian từ lúc xoá tới khi vòng ghi trả `OK` với master `redis-1...` (dự kiến 5–15 s).
+Log sentinel có `+sdown`, `+odown`, `+switch-master`:
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis logs sentinel-0 --since=5m | grep -E "sdown|odown|switch-master|failover"'
+```
+
+R2, master cũ lên lại: chạy lại lệnh kiểm vai trò ở bước 4: redis-0 phải là `role:slave` của redis-1.
+
+R3, mất quorum: xoá 2 sentinel rồi xoá master ngay; sentinel còn lại chỉ thấy `+sdown`, không failover tới khi
+sentinel kia lên lại (StatefulSet tạo lại sau vài giây nên cửa sổ thử ngắn; muốn giữ lâu thì
+`kubectl -n redis scale sts sentinel --replicas=1`, thử xong scale lại 3).
+
+Đưa master về redis-0 (không bắt buộc): `kubectl -n redis exec sentinel-0 -- redis-cli -p 26379 sentinel failover mymaster`.
+
+## Gỡ
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl delete -k /tmp/redis-manifests; kubectl get pv | grep -E "redis/(data-redis|data-sentinel)"'
+```
+
+PV `local-path-retain` còn lại (Retain): xoá từng PV đã liệt kê (`kubectl delete pv <tên>`), rồi xoá thư mục
+dữ liệu trên node (thư mục `/var/mnt/local-path-provisioner/pvc-...` theo đường dẫn trong `kubectl get pv <tên> -o yaml`).
+Vault: `vault kv metadata delete kv/redis/redis` (nếu bài Cluster không còn dùng). Xoá `/tmp/redis-manifests` trên host2.
+
+## Giới hạn đã biết
+
+- Client phải hỗ trợ Sentinel (hỏi master qua Service `sentinel:26379`), không có Service trỏ cố định vào master.
+- Hai worker cùng một host2: mất host2 là mất hết, Sentinel chỉ chống lỗi pod/VM.
+- Async replication: ghi đã trả OK trên master có thể mất khi failover (có thể giảm bằng `min-replicas-to-write 1`,
+  đổi lại mất replica thì master từ chối ghi).
