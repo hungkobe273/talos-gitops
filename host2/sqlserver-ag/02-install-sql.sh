@@ -22,6 +22,15 @@ if ! dpkg -s mssql-server >/dev/null 2>&1; then
   sudo apt-get install -y -q mssql-server
   echo "repo ubuntu/$rel"
 fi
+# SQL Server 2022 has no noble repo yet; the jammy build needs liblber-2.5 / libldap-2.5,
+# which noble does not ship. Pull only that package from jammy-updates (pinned).
+if ! ldconfig -p | grep -q 'liblber-2.5.so.0'; then
+  echo 'deb http://archive.ubuntu.com/ubuntu jammy-updates main' | sudo tee /etc/apt/sources.list.d/jammy-ldap.list >/dev/null
+  printf 'Package: *\nPin: release n=jammy-updates\nPin-Priority: 1\n\nPackage: libldap-2.5-0\nPin: release n=jammy-updates\nPin-Priority: 500\n' \
+    | sudo tee /etc/apt/preferences.d/jammy-ldap >/dev/null
+  sudo apt-get update -q
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q libldap-2.5-0
+fi
 if ! dpkg -s mssql-tools18 >/dev/null 2>&1; then
   sudo ACCEPT_EULA=Y apt-get install -y -q mssql-tools18 unixodbc-dev
 fi
@@ -30,7 +39,10 @@ if ! sudo test -f /var/opt/mssql/data/master.mdf; then
 fi
 sudo /opt/mssql/bin/mssql-conf set hadr.hadrenabled 1
 sudo /opt/mssql/bin/mssql-conf set memory.memorylimitmb "$MEMLIMIT"
-sudo systemctl restart mssql-server
+# First stop after setup can hang (unit TimeoutStopSec is 30 min): give it 90 s, then kill.
+sudo timeout 90 systemctl stop mssql-server || sudo systemctl kill --signal=SIGKILL mssql-server || true
+sleep 2
+sudo systemctl start mssql-server
 systemctl is-active mssql-server
 REMOTE
   } | vssh "$vm" 'bash -s'
