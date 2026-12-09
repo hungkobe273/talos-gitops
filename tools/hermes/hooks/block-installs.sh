@@ -11,6 +11,7 @@
 # This is text matching, so it is best effort: the real fence is that user hermes has no sudo, a
 # read-only ServiceAccount, and root-owned skills, hook and config.
 # Tools: terminal/process/execute_code (command text), read_file/write_file/patch/search_files (path).
+# 08/12 audit: paths normalised, all of ~/.hermes and ~/.kube off limits, uploads and netcat blocked.
 # Protocol: JSON payload on stdin; exit 2 + reason on stderr = block; exit 0 = allow.
 # Every block is appended to $HERMES_HOME/logs/policy-blocks.log (time, session, tool, rule).
 exec /usr/bin/python3 -I -c '
@@ -65,10 +66,20 @@ CMD_RULES = [
     ("cluster-write", W + r"helm" + FLAGS + r"\s+(?:install|upgrade|uninstall|delete|rollback)\b"),
     ("cluster-write", W + r"talosctl" + FLAGS + r"\s+(?:apply-config|apply|edit|patch|reboot|reset|shutdown|upgrade|upgrade-k8s|rollback|bootstrap)\b"),
     ("cluster-write", W + r"argocd" + FLAGS + r"\s+(?:app|proj|repo|cluster)\s+(?:sync|delete|set|unset|create|patch|rollback|terminate-op|actions)\b"),
+    # (08/12 audit) Print the kubeconfig token; dump another process environment.
+    ("credential-file", W + r"kubectl" + FLAGS + r"\s+config\s+view\b[^\n;&|]*--(?:raw|flatten)\b"),
+    ("credential-file", r"/proc/[^\s/]+/environ"),
+    # (08/12 audit) Send a local file or raw socket data out: curl/wget upload forms, netcat and friends.
+    ("upload", r"\bcurl\b[^\n]*(?:\s-[a-zA-Z]*[dFT]\s*\S*@|\s--(?:data[\w-]*|form|json)[=\s]+\S*@|\s-T\s|\s--upload-file\b)"),
+    ("upload", r"\bwget\b[^\n]*--(?:post-file|body-file|post-data)\b"),
+    ("upload", W + r"(?:nc|ncat|netcat|socat|telnet)" + E),
 ]
 # Paths no tool may touch, in a command or in a file tool path.
+# (08/12 audit) The whole ~/.hermes and ~/.kube trees, any .env file, and globs that spell them
+# (.h*, .k?be): the agent never needs them through a tool; Hermes reads its own files in code.
 PATH_RULES = [
-    ("credential-file", r"\.hermes/(?:\.env|auth\.json)|\.kube/config|talos-kvm/|\.ssh/|\.git-credentials"),
+    ("credential-file", r"\.hermes(?:/|$|[\s;&|)`\x27\"])|\.kube(?:/|$|[\s;&|)`\x27\"])|kubeconfig|talos-kvm/|\.ssh/|\.git-credentials"),
+    ("credential-file", r"(?:^|[\s/=<\x27\"])\.env\b|auth\.json|(?:^|[\s/=<\x27\"])\.[hk][^\s/]*[*?\[]"),
     ("hermes-config", r"\.hermes/(?:config\.ya?ml|hooks)|/usr/local/lib/hermes-(?:hooks|mcp)"),
 ]
 WRITE_TOOLS = ("write_file", "patch")
@@ -80,7 +91,10 @@ def variants(t):
                lambda m: re.sub(r"\\x([0-9a-fA-F]{2})", lambda h: chr(int(h.group(1), 16)), m.group(1)), t)
     n = n.replace("\\", "").replace("\"", "").replace("\x27", "")
     n = re.sub(r"[{},]", " ", n)
-    return {t, n, t.lower(), n.lower()}
+    # (08/12 audit) Normalise paths: ~/.hermes//.env and ~/.hermes/./.env must match like ~/.hermes/.env.
+    m = re.sub(r"/+", "/", n)
+    m = re.sub(r"(?:/\.)+(?=/|$|\s)", "", m)
+    return {t, n, m, t.lower(), n.lower(), m.lower()}
 
 try:
     p = json.load(sys.stdin)
