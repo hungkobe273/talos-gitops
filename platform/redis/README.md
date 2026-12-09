@@ -125,6 +125,45 @@ R3, mất quorum: xoá 2 sentinel rồi xoá master ngay; sentinel còn lại ch
 sentinel kia lên lại (StatefulSet tạo lại sau vài giây nên cửa sổ thử ngắn; muốn giữ lâu thì
 `kubectl -n redis scale sts sentinel --replicas=1`, thử xong scale lại 3).
 
+R4, khởi động lạnh sau failover (kiểm bản sửa 09/12: pod đã từng chạy không tự nhận master). Làm sau R1, R2,
+khi master đang là **redis-1** (nếu chưa: `kubectl -n redis exec sentinel-0 -c sentinel -- redis-cli -p 26379 sentinel failover mymaster`).
+
+1. Ghi một khoá đánh dấu lên master hiện tại và kiểm replica đã nhận:
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; M=$(kubectl -n redis exec sentinel-0 -c sentinel -- redis-cli -p 26379 sentinel get-master-addr-by-name mymaster | head -1); echo master=$M; kubectl -n redis exec sentinel-0 -c sentinel -- redis-cli -h $M set r4 "$(date +%T)"; sleep 2; for p in redis-0 redis-1; do echo "$p $(kubectl -n redis exec $p -c redis -- redis-cli --no-auth-warning get r4) $(kubectl -n redis exec $p -c redis -- redis-cli info replication | grep ^role)"; done'
+```
+
+   Mong đợi: master là `redis-1...`; cả hai pod trả cùng giá trị `r4`; redis-1 `role:master`, redis-0 `role:slave`.
+
+2. Xoá cùng lúc cả 5 pod (giả khởi động lạnh: sentinel và redis lên lại cùng lúc, IP mới):
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis delete pod redis-0 redis-1 sentinel-0 sentinel-1 sentinel-2 --wait=false'
+```
+
+3. Theo dõi tới khi 5 pod Ready, xem log init (pod đã từng chạy phải hỏi được sentinel, không được dòng "làm master mặc định"):
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis get pods -o wide; for p in redis-0 redis-1; do echo == $p; kubectl -n redis logs $p -c config; done'
+```
+
+4. Kiểm kết quả:
+
+```bash
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis exec sentinel-0 -c sentinel -- redis-cli -p 26379 sentinel get-master-addr-by-name mymaster; kubectl -n redis exec sentinel-0 -c sentinel -- redis-cli -p 26379 sentinel ckquorum mymaster; for p in redis-0 redis-1; do echo "$p $(kubectl -n redis exec $p -c redis -- redis-cli --no-auth-warning get r4) $(kubectl -n redis exec $p -c redis -- redis-cli info replication | grep -E "^role|master_link_status" | tr "\r\n" "  ")"; done; kubectl -n redis get pods -o custom-columns=POD:.metadata.name,RESTARTS:.status.containerStatuses[0].restartCount'
+```
+
+Đạt khi:
+- master vẫn là `redis-1...` (hoặc sentinel failover có chủ đích, có `+switch-master` trong log), **không** phải redis-0 tự nhận;
+- cả hai pod còn khoá `r4` đúng giá trị ở bước 1 (không mất dữ liệu);
+- redis-0 `role:slave`, `master_link_status:up`; `ckquorum` trả `OK 3 usable Sentinels`;
+- không lúc nào có 2 master: Prometheus `count(redis_instance_info{namespace="redis",service="redis-metrics",role="master"})` trong khoảng thử luôn ≤ 1, `RedisMultipleMasters` không bắn.
+
+Không đạt thì ghi lại log init (`-c config`) và log sentinel (`kubectl -n redis logs sentinel-0 -c sentinel --since=10m`), đặc biệt
+dòng "chưa sentinel nào trả lời master" lặp nhiều lần (pod restart liên tục) hoặc sentinel thoát vì không phân giải được tên master.
+Ghi thời gian từ bước 2 tới khi 5 pod Ready vào nhật ký.
+
 Đưa master về redis-0 (không bắt buộc): `kubectl -n redis exec sentinel-0 -- redis-cli -p 26379 sentinel failover mymaster`.
 
 ## Gỡ

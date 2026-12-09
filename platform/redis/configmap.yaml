@@ -54,7 +54,7 @@ data:
       for n in $(seq 1 30); do ask && break; sleep 4; done
       if [ -z "$MASTER" ]; then echo "đã từng chạy, chưa sentinel nào trả lời master, thử lại"; exit 1; fi
     else
-      ask || MASTER="$DEFAULT_MASTER"
+      ask || { MASTER="$DEFAULT_MASTER"; echo "lần dựng đầu, không sentinel nào trả lời: làm master mặc định $MASTER"; }
       touch /data/.initialized
     fi
     if [ "$MASTER" = "$SELF" ]; then
