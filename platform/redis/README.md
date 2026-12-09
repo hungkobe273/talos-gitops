@@ -3,18 +3,18 @@
 Trạng thái 09/12/2026: **manifest đã viết, chưa apply**. Thư mục chưa có Application Argo CD
 (không có `argocd-apps/redis.yaml`), nên push không tự triển khai. Kế hoạch: `docs/ke-hoach-db-ha.md` mục 2, bước B1.
 
-Đã kiểm: `kubectl kustomize` + `kubeconform -strict` (schema K8s 1.34 + CRD ExternalSecret từ
-datreeio/CRDs-catalog): 8/8 hợp lệ. Chưa chạy thử image trên laptop (Docker Desktop tắt).
+Đã kiểm: `kubectl kustomize` + `kubeconform -strict` (schema K8s 1.34 + CRD ExternalSecret, ServiceMonitor,
+PrometheusRule từ datreeio/CRDs-catalog): 12/12 hợp lệ. Chưa chạy thử image trên laptop (Docker Desktop tắt).
 
 ## Thành phần
 
 | Đối tượng | Số pod | Request / limit RAM | Đặt ở | PVC (`local-path-retain`) |
 |---|---|---|---|---|
-| StatefulSet `redis` (`redis:8.12.2-alpine`) | 2 | 64 / 160 MiB (init 16 MiB) | w1, w2 (anti-affinity bắt buộc) | 512Mi mỗi pod |
-| StatefulSet `sentinel` | 3 | 24 / 64 MiB (init 16 MiB) | w1, w2, cp1 (toleration control-plane) | 64Mi mỗi pod (`sentinel.conf`) |
+| StatefulSet `redis` (`redis:8.12.2-alpine`) | 2 | redis 64 / 160 MiB + exporter 16 / 48 MiB (init 16 MiB) | w1, w2 (anti-affinity bắt buộc) | 512Mi mỗi pod |
+| StatefulSet `sentinel` | 3 | sentinel 24 / 64 MiB + exporter 16 / 48 MiB (init 16 MiB) | w1, w2, cp1 (toleration control-plane) | 64Mi mỗi pod (`sentinel.conf`) |
 
-**RAM ước tính (request): 2 x 64 + 3 x 24 = 200 MiB** (w1 khoảng 88 MiB, w2 khoảng 88 MiB, cp1 24 MiB).
-Chưa có exporter (bước B2). Không PriorityClass: thiếu RAM thì các pod này bị đẩy trước Keycloak, Vault.
+**RAM ước tính (request): 2 x 80 + 3 x 40 = 280 MiB** (w1 khoảng 120 MiB, w2 khoảng 120 MiB, cp1 40 MiB).
+Exporter `oliver006/redis_exporter:v1.99.0` chạy sidecar trong cả redis và sentinel (bước B2). Không PriorityClass: thiếu RAM thì các pod này bị đẩy trước Keycloak, Vault.
 
 - Mật khẩu: ExternalSecret `redis-auth` đọc Vault `kv/redis/redis` key `password` (một mật khẩu cho
   `requirepass`, `masterauth`, `sentinel auth-pass`, `sentinel sentinel-pass`).
@@ -25,6 +25,25 @@ Chưa có exporter (bước B2). Không PriorityClass: thiếu RAM thì các pod
 - `sentinel.conf` trên PVC: sentinel tự ghi master hiện tại, khởi động lạnh không nhận nhầm master cũ.
 - `down-after-milliseconds 5000`, quorum 2, `failover-timeout 60000`.
 - Redis: `maxmemory 64mb allkeys-lru`, AOF `everysec` + RDB, root filesystem chỉ đọc, uid 999.
+
+## Giám sát và cảnh báo (B2)
+
+- `monitoring.yaml`: Service `redis-metrics`, `sentinel-metrics` (cổng 9121) + ServiceMonitor `redis` (30 s).
+- `prometheusrule.yaml` (Telegram qua Alertmanager, ân hạn 20 phút sau khi cp1 boot):
+
+| Alert | Điều kiện | Mức |
+|---|---|---|
+| `RedisDown` | `redis_up == 0` hoặc target exporter `up == 0`, 5 phút | warning |
+| `RedisNoMaster` | không pod nào `role=master`, 2 phút | critical |
+| `RedisMultipleMasters` | hơn 1 master, 2 phút (split brain) | critical |
+| `RedisReplicaDisconnected` | master không có replica nào nối, 10 phút | warning |
+| `RedisSentinelQuorumLost` | dưới 2 sentinel chạy, 5 phút | warning |
+
+Đã kiểm 09/12: `promtool check rules` (trong pod Prometheus của cụm, đọc từ stdin): 5 rule hợp lệ.
+Thử sau khi apply: R1 (xoá master) không được làm bắn `RedisNoMaster` vì failover nhanh hơn 2 phút;
+`kubectl -n redis scale sts sentinel --replicas=1` thì sau khoảng 5 phút `RedisSentinelQuorumLost` báo Telegram, scale lại 3.
+Xem metric: Prometheus `redis_instance_info{namespace="redis"}`, `redis_sentinel_master_ok_sentinels`.
+Dashboard Grafana chưa thêm (có thể nhập dashboard 763 của redis_exporter qua ConfigMap sidecar).
 
 ## Apply (Hưng chạy, CHANGE; chỉ khi session MySQL không chạy gì lớn)
 

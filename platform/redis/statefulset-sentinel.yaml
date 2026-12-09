@@ -86,6 +86,25 @@ spec:
           securityContext: *csc
           volumeMounts:
             - {name: data, mountPath: /data}
+        # Exporter sidecar (B2): đọc INFO qua localhost, mở metrics :9121 cho ServiceMonitor.
+        - name: exporter
+          image: docker.io/oliver006/redis_exporter:v1.99.0
+          env:
+            - {name: REDIS_ADDR, value: "redis://localhost:26379"}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-auth
+                  key: password
+          ports:
+            - {name: metrics, containerPort: 9121}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 48Mi}
+          readinessProbe:
+            httpGet: {path: /health, port: 9121}
+            periodSeconds: 10
+          securityContext: *csc
       volumes:
         - name: config
           configMap:

@@ -1,0 +1,42 @@
+# Giám sát Redis Sentinel (bước B2): Service metrics + ServiceMonitor cho exporter sidecar.
+# Prometheus của cụm chọn mọi ServiceMonitor/PrometheusRule (*SelectorNilUsesHelmValues: false).
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-metrics
+  namespace: redis
+  labels:
+    app: redis
+    metrics: "true"
+spec:
+  selector:
+    app: redis
+  ports:
+    - {name: metrics, port: 9121, targetPort: metrics}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sentinel-metrics
+  namespace: redis
+  labels:
+    app: sentinel
+    metrics: "true"
+spec:
+  selector:
+    app: sentinel
+  ports:
+    - {name: metrics, port: 9121, targetPort: metrics}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: redis
+  namespace: redis
+spec:
+  selector:
+    matchLabels:
+      metrics: "true"
+  endpoints:
+    - port: metrics
+      interval: 30s

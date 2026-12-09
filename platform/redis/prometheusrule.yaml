@@ -1,0 +1,66 @@
+# Cảnh báo Redis Sentinel (bước B2), gửi Telegram qua Alertmanager như các rule khác.
+# Ân hạn 20 phút sau khi cp1 boot (cùng cách prometheusrule-alertmanager.yaml) để khởi động lạnh không báo giả.
+# Không có PriorityClass: lúc thiếu RAM pod Redis bị đẩy trước, các rule này sẽ báo; đó là thông tin đúng.
+# Thử: xoá pod master (README, R1) thì RedisNoMaster KHÔNG được bắn (failover 5-15 s < for 2m);
+#      scale sentinel về 1 thì RedisSentinelQuorumLost bắn sau 5 phút.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: redis
+  namespace: redis
+spec:
+  groups:
+    - name: redis
+      rules:
+        - alert: RedisDown
+          # Exporter chạy nhưng không kết nối được Redis, hoặc target exporter không scrape được.
+          expr: |
+            (redis_up{namespace="redis"} == 0 or up{namespace="redis"} == 0)
+            and on () (time() - node_boot_time_seconds{instance="10.10.10.11:9100"}) > 1200
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Redis/sentinel {{ $labels.pod }} không phản hồi 5 phút.
+            description: 'Pod {{ $labels.pod }} (service {{ $labels.service }}) down. Kiểm: kubectl -n redis get pods -o wide; kubectl -n redis logs {{ $labels.pod }} -c redis'
+        - alert: RedisNoMaster
+          expr: |
+            (count(redis_instance_info{namespace="redis",role="master"}) or on () vector(0)) == 0
+            and on () (time() - node_boot_time_seconds{instance="10.10.10.11:9100"}) > 1200
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: Redis không có master 2 phút (failover không xong hoặc cả 2 pod down).
+            description: 'Kiểm: kubectl -n redis exec sentinel-0 -c sentinel -- redis-cli -p 26379 sentinel masters'
+        - alert: RedisMultipleMasters
+          # Split brain: hai pod cùng nhận là master (thường thoáng qua lúc master cũ lên lại).
+          expr: count(redis_instance_info{namespace="redis",role="master"}) > 1
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: Có {{ $value }} Redis cùng là master quá 2 phút.
+            description: 'Kiểm INFO replication từng pod; sentinel phải hạ master cũ thành replica.'
+        - alert: RedisReplicaDisconnected
+          # Master không có replica nào nối: mất bản sao, failover tiếp theo sẽ mất dữ liệu.
+          expr: |
+            max(redis_connected_slaves{namespace="redis"}) < 1
+            and on () (time() - node_boot_time_seconds{instance="10.10.10.11:9100"}) > 1200
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Redis master không có replica nào nối 10 phút.
+            description: 'Kiểm replica: kubectl -n redis exec redis-1 -c redis -- redis-cli info replication'
+        - alert: RedisSentinelQuorumLost
+          # Ít hơn 2 sentinel đang chạy: master chết thì không failover được (quorum 2).
+          expr: |
+            (count(up{namespace="redis",service="sentinel-metrics"} == 1) or on () vector(0)) < 2
+            and on () (time() - node_boot_time_seconds{instance="10.10.10.11:9100"}) > 1200
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Chỉ còn {{ $value }} sentinel, dưới quorum 2.
+            description: 'Kiểm: kubectl -n redis get pods -l app=sentinel -o wide; sentinel ckquorum mymaster'

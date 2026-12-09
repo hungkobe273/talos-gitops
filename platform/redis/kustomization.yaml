@@ -9,3 +9,5 @@ resources:
   - services.yaml
   - statefulset-redis.yaml
   - statefulset-sentinel.yaml
+  - monitoring.yaml
+  - prometheusrule.yaml
