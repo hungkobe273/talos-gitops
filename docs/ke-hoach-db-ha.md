@@ -227,3 +227,52 @@ B1 Redis Sentinel: ít thành phần nhất (khoảng 250 MiB), không cần clo
 4. Test R1–R3, ghi số đo vào nhật ký (khoảng 1 giờ).
 
 Nếu trong buổi còn thời gian: viết sẵn manifest MySQL (B3) nhưng chưa sync.
+
+## 7. SQL Server Always On AG trên 2 VM ngoài cụm (bổ sung 09/12)
+
+Anh mentor 09/12: dựng thử SQL Server AlwaysOn trên VM trước. Hai VM này là máy Linux thường, **không thuộc cụm Kubernetes**: không chạy Talos, không join cụm, không do Argo CD quản lý; SSH vào được. Failover do SQL Server và Pacemaker lo.
+
+### 7.1 Tài nguyên và giờ chạy
+
+- host2: 16 GB RAM, 8 vCPU, một HDD. Khi cụm chạy chỉ còn khả dụng khoảng 1,4 GiB (đo 09/12 10:01), nên **chỉ chạy 2 VM SQL lúc cụm K8s tắt** (sau `talos-cluster-stop.sh`, trước khi tắt host2) hoặc ngày không bật cụm.
+- Mỗi VM: Ubuntu 24.04 server, 2 vCPU, **2,5 GiB RAM** (SQL Server cần tối thiểu 2 GB), đĩa qcow2 25G. Đặt `memory.memorylimitmb = 1536` để chừa RAM cho hệ điều hành và Pacemaker.
+- cp2, cp3 đã xoá 09/12 để dọn chỗ. ISO Talos giữ nguyên (cp1 còn dùng).
+- Autostart tắt, để host2 khởi động sáng không tranh RAM với cụm.
+
+### 7.2 Mạng
+
+- Mạng libvirt riêng `sql-net`, NAT, dải `10.20.0.0/24`, tách khỏi `talos-net` (10.10.10.x) để không lẫn với node Talos.
+- `sql1` 10.20.0.11, `sql2` 10.20.0.12, listener AG 10.20.0.20 (bước 4). Tên máy ghi vào `/etc/hosts` của cả hai.
+- Cổng: 1433 (client), 5022 (endpoint mirroring giữa hai replica), 2224/3121/5403-5405 (Pacemaker/Corosync, bước 4).
+- Chưa mở đường từ cụm K8s sang `sql-net`; chỉ làm khi có app cần.
+
+### 7.3 Các bước
+
+| Bước | Việc | Kết quả mong đợi | Thời gian |
+|---|---|---|---|
+| 1 | Tạo `sql-net`, 2 VM bằng `virt-install` + cloud-init (user, khoá SSH, IP tĩnh) | SSH vào `sql1`, `sql2`; ping nhau | 45 phút (HDD chậm) |
+| 2 | Cài SQL Server 2022 **Developer** từ repo Microsoft (`mssql-server`, `mssql-tools18`), `mssql-conf setup`, bật `hadr.hadrenabled 1`, restart | `sqlcmd` vào được cả hai, `SERVERPROPERTY('IsHadrEnabled') = 1` | 45 phút |
+| 3 | AG kiểu `CLUSTER_TYPE = NONE`: tạo login/certificate trên `sql1`, chép cert sang `sql2`, endpoint 5022 hai bên, tạo DB `labdb` (full recovery, backup đầu), `CREATE AVAILABILITY GROUP ag1` SYNCHRONOUS_COMMIT, `sql2` JOIN, seeding tự động | `sys.dm_hadr_database_replica_states` hai bên `SYNCHRONIZED`; ghi ở `sql1` đọc được ở `sql2` (secondary cho phép đọc) | 60 phút |
+| 4 | Failover bằng tay: `ALTER AVAILABILITY GROUP ag1 FORCE_FAILOVER_ALLOW_DATA_LOSS` trên `sql2` (AG `NONE` chỉ có cách này), rồi đưa `sql1` về secondary | `sql2` thành primary, dữ liệu còn đủ; ghi lại các lệnh và thời gian | 30 phút |
+| 5 | (ngày sau) Pacemaker: AG `CLUSTER_TYPE = EXTERNAL`, gói `mssql-server-ha`, `pcs` cluster 2 node + **replica thứ ba configuration-only** hoặc quorum device để tránh split-brain, resource AG + IP listener 10.20.0.20 | Tắt `sql1` thì Pacemaker tự đưa `sql2` lên, client nối listener vẫn chạy | 2–3 giờ |
+
+Bước 1–4 đủ để báo "đã dựng AG và thử failover". Bước 5 là phần giống production. Với 2 node, Pacemaker cần trọng tài: Microsoft khuyên 3 replica, trong đó một có thể là configuration-only chạy SQL Server Express (RAM nhỏ hơn); nếu không đủ RAM thì tạm tắt fencing/quorum và ghi rõ đó là lab.
+
+### 7.4 Repo và bảo mật
+
+- Script và ghi chú ở `host2/sqlserver-ag/` (tạo mạng, tạo VM, cài đặt, T-SQL tạo AG), không đặt chung manifest K8s.
+- Mật khẩu `sa`, mật khẩu certificate, khoá SSH: chỉ trên host2 (file quyền 600), không vào repo public. Script đọc mật khẩu từ biến môi trường hoặc file.
+- Không dùng IP LAN công ty trong docs; dải `10.20.0.0/24` là mạng NAT nội bộ host2.
+
+### 7.5 Gỡ
+
+`virsh destroy` + `virsh undefine sqlN --remove-all-storage` cho từng VM, `virsh net-destroy sql-net` + `net-undefine`. Không đụng `talos-net` và các VM của cụm.
+
+### 7.6 So với MySQL trên K8s (mục 4)
+
+| | MySQL trên K8s | SQL Server AG trên VM |
+|---|---|---|
+| Sao chép | Binlog GTID, bất đồng bộ | Log giao dịch, đồng bộ hoặc bất đồng bộ |
+| Failover | Bằng tay (promote replica) | Bước 4 bằng tay, bước 5 tự động qua Pacemaker |
+| Điểm vào cho app | Service K8s trỏ primary | Listener AG (IP ảo) |
+| Ai lo hạ tầng | Kubernetes (StatefulSet, PVC) | Mình tự lo VM, mạng, Pacemaker |
