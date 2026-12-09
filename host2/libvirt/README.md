@@ -11,7 +11,7 @@ mật khẩu VNC), chỉ có IP `10.10.10.x` của lab.
 | `cp1.xml` | 2 vCPU, 3,5 GiB, đĩa `cp1.qcow2` (`cache=none`, `io=native`), ISO Talos còn gắn ở cdrom |
 | `w1.xml`, `w2.xml` | 2 vCPU, 4,5 GiB, đĩa `w1.qcow2` / `w2.qcow2`; từ 06/11 thêm `vdb` = `w1-longhorn.qcow2` / `w2-longhorn.qcow2` (20G, dữ liệu Longhorn) |
 
-Không đưa vào: `cp2`, `cp3` (tắt từ 20/10), mạng `default` (không dùng).
+Không đưa vào: mạng `default` (không dùng). `cp2`, `cp3` tắt từ 20/10, đã xoá 09/12.
 
 ## Dựng lại khung (chạy trên host2, thứ tự quan trọng)
 

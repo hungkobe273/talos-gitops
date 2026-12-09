@@ -49,7 +49,7 @@ Sơ đồ: mục 1.2.
 | w1 | 10.10.10.21 | 2 | 4 GB (4,5 GB tới 12/11) | talos-hdl-7jo | thường chạy Keycloak, Vault, Kyverno, argocd-server (không ghim); đĩa thứ hai `vdb` 20G cho Longhorn |
 | w2 | 10.10.10.22 | 2 | 4,5 GB | talos-iv6-z5m | thường chạy Grafana (Longhorn, không ghim); đĩa thứ hai `vdb` 20G cho Longhorn |
 | w3 (GCP) | 10.148.0.4 | 2 | 8 GB | w3 | VM GCP e2-standard-2 (asia-southeast1-b), nối cụm bằng KubeSpan (WireGuard) từ 30/10, từ 01/12 đi qua tunnel TLS qua jenkins-1 (wstunnel); taint `cloud=gcp:NoSchedule`; ghim Prometheus (VictoriaLogs về w2 từ 30/11); ưu tiên (preferred) Alertmanager, argo-rollouts, sealed-secrets, kube-state-metrics, prometheus-operator, Argo CD repo-server, applicationset, application-controller và redis (controller, redis từ 06/11, `helm` rev 11), job ZAP, job image-scan; không đặt thứ cần `*.talos.internal` lên đây; bật 08:15–17:15 T2–T6 (job `w3-stop-mon-wed` tắt sớm 10:40 T2/T4; tạm dừng 16–18/11, bật lại 18/11) |
-| cp2, cp3 | .12, .13 | | | | tắt, giữ đĩa để bật lại khi cần HA |
+| cp2, cp3 | .12, .13 | | | | đã xoá 09/12 (VM, đĩa, snapshot); muốn HA control plane thì tạo mới |
 
 - Node chạy Talos Linux, không có SSH, quản trị bằng API `talosctl`.
 - Dịch vụ truy cập qua HAProxy :443 trên host2 rồi vào Traefik. Tên miền `*.talos.internal`, chứng chỉ do CA nội bộ (cert-manager) cấp. Laptop cần thêm tên vào file hosts ([truy-cap.md](truy-cap.md)).

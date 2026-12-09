@@ -32,7 +32,7 @@ phải ghi rõ `--image factory.talos.dev/metal-installer/<ID>:<version>` đúng
 `UnattendedInstallConfig` trong machine config của w1, w2 vẫn ghi image `ce4c9805...` (chỉ dùng khi cài lại node), cần
 đổi sang `53513e54...` trước lần cài lại.
 
-Không đưa vào: `patch-cp2.yaml`, `patch-cp3.yaml` (cp2, cp3 tắt từ 20/10, còn trong bundle backup),
+Không đưa vào: `patch-cp2.yaml`, `patch-cp3.yaml` (cp2, cp3 tắt từ 20/10, VM đã xoá 09/12; file còn trong bundle backup),
 `patch-kubespan.yaml` bản đầu (thay bằng bản có `harvestExtraEndpoints`).
 
 ## Cách dùng
