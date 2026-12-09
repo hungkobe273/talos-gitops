@@ -1,6 +1,6 @@
 # Kế hoạch: CSDL có HA (MySQL, SQL Server) và Redis trên cụm talos-kvm
 
-Người thực hiện: Hưng. Lập ngày 08/12/2026. Trạng thái: **kế hoạch, chưa triển khai gì lên cụm**.
+Người thực hiện: Hưng. Lập ngày 08/12/2026. Trạng thái 09/12/2026: **MySQL (B3, B4 một phần, B5 phần dump) chạy trên cụm; Redis Sentinel (B1) đã thử và scale về 0**. Kết quả ở mục 7.
 
 Việc anh giao (Telegram 08/12 14:17): tìm hiểu hệ quản trị CSDL (SQL Server, MySQL); về vận hành thử dựng một cụm SQL Server HA AlwaysOn hoặc MySQL master-slave; tìm hiểu Redis, dựng Redis Cluster và Sentinel; thử đưa các thành phần đó lên Kubernetes.
 
@@ -276,3 +276,23 @@ Bước 1–4 đủ để báo "đã dựng AG và thử failover". Bước 5 l�
 | Failover | Bằng tay (promote replica) | Bước 4 bằng tay, bước 5 tự động qua Pacemaker |
 | Điểm vào cho app | Service K8s trỏ primary | Listener AG (IP ảo) |
 | Ai lo hạ tầng | Kubernetes (StatefulSet, PVC) | Mình tự lo VM, mạng, Pacemaker |
+
+## 7. Kết quả 09/12/2026
+
+| Mục | Kết quả |
+|---|---|
+| MySQL triển khai | `platform/mysql`, 2 pod `mysql:8.4.13-oraclelinux9`, request 320Mi (thật 153–194 MiB). Vault `kv/mysql/mysql` (quy ước `kv/<ns>/<app>`, không phải `kv/db/mysql`). Replication dựng tay bằng `replicate.sh`, không dùng clone plugin |
+| M3 promote tay | Gián đoạn ghi 15,3 s (13 s chờ mysqld tắt, `promote.sh` 1,3 s), RPO 0 khi primary tắt sạch |
+| M4 primary cũ về replica | Đạt, không lỗi errant GTID dù replica có 5 GTID riêng từ entrypoint |
+| M1, M2, bán đồng bộ, primary chết đột ngột | Chưa làm |
+| Backup | `host2/bin/mysql-lab-backup.sh` 16:45 từ replica, vào gói offsite. Chưa diễn tập khôi phục |
+| Redis Sentinel R1–R3 | R1 khoảng 7 s không mất ghi; R2 master cũ tự làm replica; R3 thiếu quorum không failover. Đang scale 0 |
+| Exporter, alert MySQL | Chưa làm (B5) |
+
+Khác kế hoạch và việc sau:
+
+- `super_read_only` không đặt trong my.cnf (chặn entrypoint lần khởi tạo đầu); replica bật bằng `SET PERSIST`, giữ qua khởi động lại.
+- Nhãn `db-role` mất khi pod tạo lại (đã thấy lúc scale 0 rồi 2): sau khởi động lạnh Service `mysql-primary` không có endpoint tới khi gắn tay. Việc sau: script gắn nhãn cho pod có `super_read_only=0` (chạy trong resume hoặc watchdog) và alert `MySQLNoPrimary`.
+- cp1 không có volume local-path (`/var/mnt` chỉ đọc): sentinel trên cp1 dùng emptyDir. Muốn sentinel giữ trạng thái phải thêm user volume cho cp1 trong machine config Talos. Hiện phải gỡ hoặc scale 0 Redis trước khi tắt cụm.
+- Image `mysql:8.4.13-oraclelinux9` có 2 CVE critical (image-scan 09/12): quét `8.4.13.1` trên laptop rồi đổi tag; lần sau quét Trivy trước khi commit như mục 4.1.
+- RAM: MySQL và Redis cùng lúc làm w1 còn khoảng 356 MiB request; hôm nay chạy luân phiên.
