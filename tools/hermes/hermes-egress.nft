@@ -1,0 +1,22 @@
+#!/usr/sbin/nft -f
+# (09/12, LLM audit) Outbound network for user hermes (uid 1001) on host2.
+# The policy hook only matches command text; this is the fence in the kernel. hermes may reach:
+#   loopback (systemd-resolved 127.0.0.53, kubectl port-forward), the cluster API 10.10.10.100:6443,
+#   and HTTPS 443 anywhere (OpenRouter, Gemini, Telegram sit behind changing CDN addresses).
+# Everything else from hermes (ssh, smtp, raw nc/socat ports, http 80, other LAN hosts) is dropped
+# and logged with prefix "hermes-egress ". Other users are untouched; libvirt/iptables tables too.
+# Load: nft -f this file (idempotent). Remove: nft delete table inet hermes_egress
+table inet hermes_egress
+delete table inet hermes_egress
+table inet hermes_egress {
+  chain out {
+    type filter hook output priority 0; policy accept;
+    meta skuid != 1001 accept
+    oif "lo" accept
+    ct state established,related accept
+    ip daddr 10.10.10.100 tcp dport 6443 accept
+    tcp dport 443 accept
+    limit rate 6/minute log prefix "hermes-egress " level info
+    counter drop
+  }
+}

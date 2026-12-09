@@ -123,6 +123,15 @@ chown -R root:hermes "$CODE" "$LAUNCHER"
 chmod -R go-w,g+rX,o-rwx "$CODE"
 chmod 755 "$LAUNCHER"
 chattr +i "$CODE" "$LAUNCHER"
+# 4c. (09/12, LLM audit) Kernel fence for outbound traffic of user hermes: loopback, API 6443,
+#     HTTPS 443 only. Rules in tools/hermes/hermes-egress.nft; loaded at boot by hermes-egress.service.
+#     Undo: systemctl disable --now hermes-egress
+[ "$(id -u hermes)" = 1001 ] || { echo "uid of hermes is not 1001: fix hermes-egress.nft" >&2; exit 1; }
+install -m 644 -o root -g root "$SRC/tools/hermes/hermes-egress.nft" /usr/local/lib/hermes-hooks/hermes-egress.nft
+install -m 644 -o root -g root "$SRC/tools/hermes/hermes-egress.service" /etc/systemd/system/hermes-egress.service
+systemctl daemon-reload
+systemctl enable -q hermes-egress
+systemctl restart hermes-egress
 
 # 5. Checks (as hermes).
 echo "can-i get pods:       $(run kubectl auth can-i get pods -A || true)"
@@ -140,6 +149,9 @@ echo "GEMINI_API_KEY set:     $(run sh -c 'grep -c "^GEMINI_API_KEY=..*" ~/.herm
 echo "fallback: $(run hermes config get fallback_providers)"
 echo "skills dir: $(run hermes config get skills.external_dirs); clone $(git -C "$SRC" log --oneline -1)"
 echo "immutable flag (expect ----i---- on all):"; lsattr $LOCKED; lsattr -d $CODE $LAUNCHER
+echo "egress https allowed (expect 200-499): $(run curl -s -o /dev/null -m 8 -w '%{http_code}' https://api.telegram.org/)"
+echo "egress port 80 dropped (expect 000):    $(run curl -s -o /dev/null -m 5 -w '%{http_code}' http://example.com/ || true)"
+echo "egress api 6443 allowed (expect yes):   $(run kubectl auth can-i get pods)"
 echo "code writable by hermes (expect 0): $(run find $CODE -writable -not -path '*/__pycache__*' 2>/dev/null | wc -l)"
 for p in cli telegram; do echo "toolsets on ($p, expect 7): $(run hermes tools list --platform $p | grep -c '✓ enabled')"; done
 echo "own script blocked (expect rc=2): $(printf '{"tool_name":"terminal","tool_input":{"command":"bash /tmp/x.sh"}}' | run /usr/local/lib/hermes-hooks/block-installs.sh >/dev/null 2>&1 && echo rc=0 || echo rc=$?)"

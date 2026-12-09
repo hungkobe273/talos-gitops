@@ -1,0 +1,14 @@
+# (09/12) Load the hermes egress rules at boot, before the Hermes gateway starts.
+[Unit]
+Description=Outbound network fence for user hermes (nftables)
+Before=hermes-gateway.service
+After=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /usr/local/lib/hermes-hooks/hermes-egress.nft
+ExecStop=/usr/sbin/nft delete table inet hermes_egress
+
+[Install]
+WantedBy=multi-user.target
