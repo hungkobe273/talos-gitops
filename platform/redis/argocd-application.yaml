@@ -1,0 +1,25 @@
+# Redis Sentinel lab (ke-hoach-db-ha.md B1, B2). CHƯA ĐĂNG KÝ: file này nằm ngoài argocd-apps/ (root app chỉ
+# theo dõi argocd-apps/) và không có trong kustomization.yaml, nên không ai apply nó.
+# Đăng ký khi đến lượt Redis (chỉ một thành phần lớn mỗi lúc, xem RAM mục 3.2):
+#   git mv platform/redis/argocd-application.yaml argocd-apps/redis.yaml
+# rồi commit, push; root app tạo Application "redis" (OutOfSync, không tự sync), Hưng sync tay trên UI hoặc
+#   argocd app sync redis
+# Sync tay tới khi chạy ổn (giống mysql), sau đó mới cân nhắc automated (prune, selfHeal).
+# Namespace "redis" (nhãn PSA restricted) đến từ namespace.yaml trong thư mục, nên không cần CreateNamespace.
+# selfHeal không cản thử failover: failover chỉ đổi vai trò trong Redis, không đổi object Kubernetes.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: redis
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:hungkobe273/talos-gitops.git
+    targetRevision: main
+    path: platform/redis
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: redis

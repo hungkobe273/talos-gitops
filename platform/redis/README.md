@@ -46,6 +46,15 @@ Xem metric: Prometheus `redis_instance_info{namespace="redis"}`, `redis_sentinel
 Dashboard Grafana `Redis Sentinel (lab)` (uid `redis-sentinel-lab`, file `grafana-dashboard.yaml`): dashboard 763 của
 redis_exporter + hàng "Replication và Sentinel". Lúc thử R1 mở panel "Vai trò từng pod" để thấy master chuyển pod.
 
+## Đưa vào Argo CD (thay cho `kubectl apply -k`)
+
+`argocd-application.yaml` là Application `redis` viết sẵn, **chưa đăng ký** (ngoài `argocd-apps/`, không có trong
+kustomization). Khi đến lượt Redis: tạo mật khẩu Vault (bước 1 dưới), rồi
+`git mv platform/redis/argocd-application.yaml argocd-apps/redis.yaml`, commit, push; root app tạo Application `redis`
+không tự sync, Hưng sync tay. Gỡ: xoá `argocd-apps/redis.yaml` rồi xoá namespace và PV như mục Gỡ
+(Application không có finalizer, giống mysql, nên xoá Application không xoá tài nguyên).
+Nếu đi đường Argo CD thì bỏ qua bước 2 (`kubectl apply -k`) dưới đây.
+
 ## Apply (Hưng chạy, CHANGE; chỉ khi session MySQL không chạy gì lớn)
 
 Đo RAM trước:
