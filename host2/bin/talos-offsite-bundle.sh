@@ -21,6 +21,8 @@ mkdir -p "$OUT"
 ETCD=$(ls -1t "$B"/etcd-backups/* 2>/dev/null | head -1 || true)
 PG=$(ls -1t "$B"/keycloak-backups/keycloak-*.dump 2>/dev/null | head -1 || true)
 VAULT=$(ls -1t "$B"/vault-backups/vault-*.snap 2>/dev/null | head -1 || true)
+# 2026-12-09: newest MySQL lab dump, optional (lab data, no error if missing).
+MYSQL=$(ls -1t "$B"/mysql-backups/mysql-*.sql.gz 2>/dev/null | head -1 || true)
 [ -s "$ETCD" ] || { echo "ERROR: no etcd snapshot" >&2; exit 1; }
 [ -s "$PG" ] || { echo "ERROR: no keycloak dump" >&2; exit 1; }
 [ -s "$VAULT" ] || { echo "ERROR: no vault snapshot" >&2; exit 1; }
@@ -33,7 +35,7 @@ NKEYS=$(grep -c '^- apiVersion' "$KD/sealed-secrets-keys.yaml" || true)
 $KC -n cert-manager get secret talos-internal-ca -o yaml > "$KD/talos-internal-ca.yaml"
 $KC -n velero get secret velero-repo-credentials -o yaml > "$KD/velero-repo-credentials.yaml"
 
-for f in "$ETCD" "$PG" "$VAULT" "$B"/vault-init.json "$B"/vault-snapshot-token "$B"/secrets.yaml "$B"/talosconfig "$B"/kubeconfig \
+for f in "$ETCD" "$PG" "$VAULT" "$MYSQL" "$B"/vault-init.json "$B"/vault-snapshot-token "$B"/secrets.yaml "$B"/talosconfig "$B"/kubeconfig \
          "$B"/cp1.yaml "$B"/w1.yaml "$B"/w2.yaml "$B"/w3.yaml "$B"/patch-*.yaml "$B"/patches/*.yaml \
          "$B"/sealed-secrets-key-backup-*.yaml "$B"/argocd-deploy-key "$B"/argocd-deploy-key.pub "$B"/*-password.txt \
          "$B"/coldstart-watch.sh "$HOME"/bin/*.sh "$HOME"/.ssh/gcp-tunnel "$HOME"/.ssh/gcp-tunnel.pub \
