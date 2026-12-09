@@ -277,6 +277,26 @@ Bước 1–4 đủ để báo "đã dựng AG và thử failover". Bước 5 l�
 | Điểm vào cho app | Service K8s trỏ primary | Listener AG (IP ảo) |
 | Ai lo hạ tầng | Kubernetes (StatefulSet, PVC) | Mình tự lo VM, mạng, Pacemaker |
 
+### 7.7 Kết quả thực tế 09/12
+
+Chạy sau khi tắt cụm (10:27). Script: `host2/sqlserver-ag/` (README có các lệnh).
+
+| Bước | Giờ | Kết quả thực tế |
+|---|---|---|
+| 1 | 10:28:00–10:29:35 | Xong. `sql-net` (autostart tắt), `sql1` 10.20.0.11, `sql2` 10.20.0.12, 2 vCPU, 2,5 GiB, autostart tắt; SSH và ping nhau được. Tải ảnh Ubuntu 24.04 mất 57 giây, cả bước dưới 2 phút (ước 45). |
+| 2 | 10:30–10:57 | Xong. SQL Server 2022 Developer 16.0.4335.5 + mssql-tools18 trên cả hai, `IsHadrEnabled = 1`, `memorylimitmb 1536`. Hai lỗi, đã sửa trong script (xem dưới). |
+| 3 | chưa chạy | Dừng ở đây vì Hưng bận buổi chiều. Lệnh: `./03-ag.sh`. |
+| 4 | chưa chạy | `./04-failover.sh sql2`. |
+| 5 | ngày khác | Pacemaker. |
+
+Lỗi gặp ở bước 2:
+
+- Microsoft chưa có repo SQL Server 2022 cho Ubuntu 24.04, script dùng repo 22.04. Bản đó cần `liblber-2.5.so.0`, noble chỉ có 2.6, nên `sqlservr` không chạy. Sửa: lấy riêng gói `libldap-2.5-0` từ `jammy-updates` (ghim priority, gói khác vẫn của noble).
+- Lần dừng dịch vụ đầu tiên sau setup bị treo ở `deactivating` (unit đặt `TimeoutStopSec` 30 phút), gặp trên cả hai máy. Sửa: chờ tối đa 90 giây rồi `systemctl kill --signal=SIGKILL` (lệnh này báo lỗi "auxiliary processes" nhưng vẫn giết được tiến trình), rồi start.
+- Nếu dựng lại từ đầu nên dùng Ubuntu 22.04 (bản Microsoft hỗ trợ chính thức) để tránh cả hai lỗi.
+
+Trạng thái cuối ngày: 2 VM tắt bằng `virsh shutdown`, không xoá; mật khẩu ở `~/sqlserver-ag/secrets.env` (600) trên host2. Buổi sau: tắt cụm, `virsh start sql1 sql2`, chạy bước 3 rồi 4 (khoảng 20 phút).
+
 ## 7. Kết quả 09/12/2026
 
 | Mục | Kết quả |
