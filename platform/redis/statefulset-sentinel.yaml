@@ -109,12 +109,10 @@ spec:
         - name: config
           configMap:
             name: redis-config
-  volumeClaimTemplates:
-    - metadata:
-        name: data
-      spec:
-        accessModes: ["ReadWriteOnce"]
-        storageClassName: local-path-retain
-        resources:
-          requests:
-            storage: 64Mi
+        # 09/12: emptyDir, not a local-path PVC. On cp1 (Talos control plane) /var/mnt is read-only, so the
+        # local-path helper cannot create the volume and sentinel-0 stays Pending. Limit: after a pod
+        # restart or cold start sentinel.conf starts again from redis-0 as master; remove Redis before
+        # shutting down the cluster, or give cp1 a user volume for local-path first (ke-hoach-db-ha.md).
+        - name: data
+          emptyDir:
+            sizeLimit: 64Mi
