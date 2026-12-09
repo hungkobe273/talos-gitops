@@ -61,6 +61,24 @@ Tài liệu:
 - Yêu cầu hệ thống SQL Server trên Linux: https://learn.microsoft.com/en-us/sql/linux/sql-server-linux-setup
 - Container SQL Server: https://learn.microsoft.com/en-us/sql/linux/quickstart-install-connect-docker
 
+### 3.1 Chạy thử trên laptop 09/12/2026
+
+Một container, chưa dựng AG. Laptop 32 GB RAM (trống 14 GB), Docker Desktop 29.9.3.
+
+| Mục | Kết quả |
+|---|---|
+| Image | `mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04` (bản CU mới nhất lúc thử), 2,34 GB sau giải nén, kéo 08:50:46–08:58:30 (gần 8 phút) |
+| Chạy | `--memory 2g`, `MSSQL_PID=Developer`, `MSSQL_MEMORY_LIMIT_MB=1536`, mật khẩu `sa` ngẫu nhiên trong file env ngoài repo, cổng chỉ `127.0.0.1:14333`, volume `mssql-lab-data` |
+| Khởi động | 9 giây tới "SQL Server is now ready for client connections" |
+| Phiên bản | 16.0.4295.3, RTM-CU27, Developer Edition (64-bit), Ubuntu 22.04.5 |
+| Thử | Tạo `labdb` (recovery FULL, điều kiện để vào AG), bảng 10 000 dòng: đạt |
+| RAM | 707 MiB thật (`docker stats`) khi gần như rỗng; SQL Server tự lấy thêm tới giới hạn khi có tải |
+| HADR | `IsHadrEnabled = 0` mặc định; muốn dựng AG phải bật (`MSSQL_ENABLE_HADR=1` hoặc `mssql-conf set hadr.hadrenabled 1`) rồi khởi động lại |
+
+Nhận xét: rỗng đã khoảng 700 MiB, gần bằng toàn bộ RAM trống của w1 (khoảng 800 MiB), nên đúng như kế hoạch là không đưa lên cụm.
+Bước kế (B7): 2 container cùng mạng Docker, bật HADR, tạo chứng chỉ và endpoint 5022, `CREATE AVAILABILITY GROUP ... WITH (CLUSTER_TYPE = NONE)`, failover tay. Cần khoảng 4 GB RAM.
+Container đã dừng, image và volume giữ lại; gỡ: `docker rm mssql-lab; docker volume rm mssql-lab-data; docker image rm mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04`.
+
 ## 4. Redis
 
 ### 4.1 Persistence
