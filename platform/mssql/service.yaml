@@ -1,0 +1,13 @@
+# Chỉ ClusterIP, không IngressRoute. Thử bằng kubectl exec hoặc port-forward.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mssql
+  namespace: mssql
+spec:
+  selector:
+    app: mssql
+  ports:
+    - name: tds
+      port: 1433
+      targetPort: 1433

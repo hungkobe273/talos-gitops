@@ -1,0 +1,92 @@
+# SQL Server 2022 Developer, 1 instance, KHÔNG HA: chỉ để thử SQL Server chạy trên K8s.
+# Đặt cố định w3 (GCP, 7,4 GiB, còn khoảng 4,7 GiB request trống 09/12): w1, w2 không đủ RAM
+# (Microsoft yêu cầu tối thiểu 2 GB). Hệ quả: w3 tắt ngoài giờ 08:15-17:15 và đi qua wstunnel,
+# nên ngoài giờ pod Pending; dữ liệu local-path trên đĩa w3 (mất w3 là mất dữ liệu, chỉ dữ liệu thử).
+# Developer Edition: miễn phí, chỉ dev/test (ACCEPT_EULA bắt buộc).
+# Image chạy uid 10001 (mssql). Root filesystem không đặt chỉ đọc (chưa thử).
+# Đã thử trên laptop 09/12 với đúng securityContext này (uid 10001, drop ALL + NET_BIND_SERVICE,
+# no-new-privileges, /var/opt/mssql quyền 0777 như thư mục PV local-path): sẵn sàng sau 3 s,
+# probe sqlcmd đạt, RAM lúc khởi động khoảng 1,1 GiB.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mssql
+  namespace: mssql
+  labels:
+    app: mssql
+spec:
+  serviceName: mssql
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mssql
+  template:
+    metadata:
+      labels:
+        app: mssql
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      tolerations:
+        - {key: cloud, operator: Equal, value: gcp, effect: NoSchedule}
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["w3"]
+      containers:
+        - name: mssql
+          image: mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
+          ports:
+            - {name: tds, containerPort: 1433}
+          env:
+            - {name: ACCEPT_EULA, value: "Y"}
+            - {name: MSSQL_PID, value: "Developer"}
+            # SQL Server tự giới hạn bộ nhớ dưới limit của container (đo laptop 09/12: rỗng khoảng 707 MiB).
+            - {name: MSSQL_MEMORY_LIMIT_MB, value: "1792"}
+            - name: MSSQL_SA_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: mssql-auth, key: MSSQL_SA_PASSWORD}
+          resources:
+            requests: {cpu: 250m, memory: 2Gi}
+            limits: {memory: 2560Mi}
+          startupProbe:
+            tcpSocket: {port: 1433}
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "SQLCMDPASSWORD=\"$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -l 5 -b -Q 'SELECT 1' >/dev/null"]
+            periodSeconds: 20
+            timeoutSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: 1433}
+            periodSeconds: 20
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            # /opt/mssql/bin/sqlservr có file capability cap_net_bind_service: bỏ hết capability thì
+            # exec báo "Operation not permitted" (thử laptop 09/12). PSA restricted cho thêm đúng cap này.
+            capabilities:
+              drop: ["ALL"]
+              add: ["NET_BIND_SERVICE"]
+          volumeMounts:
+            - {name: data, mountPath: /var/opt/mssql}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path-retain
+        resources:
+          requests:
+            storage: 4Gi

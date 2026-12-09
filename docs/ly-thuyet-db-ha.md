@@ -75,6 +75,7 @@ Một container, chưa dựng AG. Laptop 32 GB RAM (trống 14 GB), Docker Deskt
 | RAM | 707 MiB thật (`docker stats`) khi gần như rỗng; SQL Server tự lấy thêm tới giới hạn khi có tải |
 | HADR | `IsHadrEnabled = 0` mặc định; muốn dựng AG phải bật (`MSSQL_ENABLE_HADR=1` hoặc `mssql-conf set hadr.hadrenabled 1`) rồi khởi động lại |
 
+Trên cụm: manifest 1 instance (không HA) đặt trên w3 ở `platform/mssql`, chưa apply.
 Nhận xét: rỗng đã khoảng 700 MiB, gần bằng toàn bộ RAM trống của w1 (khoảng 800 MiB), nên đúng như kế hoạch là không đưa lên cụm.
 Bước kế (B7): 2 container cùng mạng Docker, bật HADR, tạo chứng chỉ và endpoint 5022, `CREATE AVAILABILITY GROUP ... WITH (CLUSTER_TYPE = NONE)`, failover tay. Cần khoảng 4 GB RAM.
 Container đã dừng, image và volume giữ lại; gỡ: `docker rm mssql-lab; docker volume rm mssql-lab-data; docker image rm mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04`.
