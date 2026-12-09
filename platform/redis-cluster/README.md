@@ -5,6 +5,11 @@ Trạng thái 09/12/2026: **manifest đã viết, chưa apply**, không có Appl
 
 Đã kiểm: `kubectl kustomize` + `kubeconform -strict`: 5/5 hợp lệ. Chưa chạy thử image trên laptop.
 
+> **Lưu ý 09/12: chưa chạy được nguyên trạng.** Manifest đặt 2 pod lên cp1 với PVC `local-path-retain`, nhưng cp1 có
+> `/var/mnt` chỉ đọc nên local-path không tạo được PV (gặp khi dựng sentinel, commit 3a606ab): 2 pod trên cp1 sẽ kẹt
+> Pending. Trước khi thực hành: dồn 6 pod lên w1, w2 (bỏ toleration control-plane, chấp nhận không đủ 3 miền lỗi),
+> hoặc chuyển cả 6 pod lên w3, hoặc thêm user volume cho local-path trên cp1.
+
 ## Thành phần và RAM
 
 StatefulSet `redis-cluster` 6 pod `redis:8.12.2-alpine`, `maxmemory 32mb`, request 48 MiB, limit 96 MiB

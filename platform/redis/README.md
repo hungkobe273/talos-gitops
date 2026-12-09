@@ -125,6 +125,10 @@ R3, mất quorum: xoá 2 sentinel rồi xoá master ngay; sentinel còn lại ch
 sentinel kia lên lại (StatefulSet tạo lại sau vài giây nên cửa sổ thử ngắn; muốn giữ lâu thì
 `kubectl -n redis scale sts sentinel --replicas=1`, thử xong scale lại 3).
 
+> **Lưu ý 09/12 (sau commit 3a606ab): sentinel đang dùng `emptyDir`, không còn PVC** (cp1 có `/var/mnt` chỉ đọc nên
+> local-path không tạo được PV cho sentinel đặt trên cp1). R4, R4b và mục khôi phục dưới đây viết cho sentinel có PVC,
+> **chưa đúng với cấu hình hiện tại**: xem mục "Giới hạn đã biết". Chưa chạy R4/R4b cho tới khi sửa.
+
 R4, khởi động lạnh sau failover (kiểm bản sửa 09/12: pod đã từng chạy không tự nhận master). Làm sau R1, R2,
 khi master đang là **redis-1** (nếu chưa: `kubectl -n redis exec sentinel-0 -c sentinel -- redis-cli -p 26379 sentinel failover mymaster`).
 
@@ -208,7 +212,19 @@ Vault: `vault kv metadata delete kv/redis/redis` (nếu bài Cluster không còn
 
 ## Giới hạn đã biết
 
-- Mật khẩu nằm dạng rõ trong `/data/sentinel.conf` (PVC) và `redis.conf` (emptyDir); thư mục PV local-path trên node
+- **Sentinel trên `emptyDir` (từ 09/12, commit 3a606ab) làm mất bảo vệ khởi động lạnh.** Pod sentinel tạo lại thì
+  `sentinel.conf` viết lại từ đầu, theo dõi redis-0. Kịch bản mất dữ liệu: failover sang redis-1, ghi thêm, rồi tắt cả cụm
+  (hoặc cả 3 sentinel cùng restart); khi bật, cả 3 sentinel trả lời redis-0, init redis thấy đa số redis-0 nên redis-1
+  (dữ liệu mới hơn) làm replica và bị đồng bộ đè. Mất 1 sentinel thì không sao (2 sentinel kia còn trạng thái, gossip sửa).
+  Cách làm tạm: **gỡ hoặc scale Redis về 0 trước khi tắt cụm**; nếu đã failover thì `sentinel failover` về redis-0
+  trước khi tắt. Hai cách sửa, chưa làm:
+  1. cho sentinel đặt trên cp1 có chỗ ghi được (Talos user volume cho local-path trên cp1), hoặc không đặt sentinel
+     trên cp1 (mất miền lỗi thứ ba), để quay lại PVC;
+  2. sửa init redis: khi đã có marker, so `master_repl_offset` của 2 pod và chọn pod lớn hơn khi sentinel vừa mất
+     trạng thái (ví dụ `SENTINEL MASTER mymaster` báo `config-epoch` 0), không tin đa số sentinel.
+  Sau khi sửa mới chạy R4, R4b.
+
+- Mật khẩu nằm dạng rõ trong `/data/sentinel.conf` (hiện là emptyDir) và `redis.conf` (emptyDir); thư mục PV local-path trên node
   có quyền 0777. Chấp nhận được cho lab (đã ghi khi rà 09/12).
 - Khởi động lạnh: pod redis đã từng chạy chờ đa số sentinel trả lời master (tối đa khoảng 2 phút 10 s rồi restart thử
   lại), không tự nhận master. Script đã giả lập 9 tình huống trên laptop bằng `sh` của Git Bash, chưa chạy bằng busybox thật. Cần kiểm thật lần khởi động lạnh đầu tiên: sentinel có giữ đúng master sau failover không
