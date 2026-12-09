@@ -20,18 +20,22 @@ data:
     # Replica tự báo tên DNS thay vì IP pod (IP đổi khi pod tạo lại).
     replica-announce-port 6379
 
-  # Chọn vai trò lúc khởi động: hỏi sentinel master hiện tại.
-  # Không sentinel nào trả lời:
-  #   - lần dựng đầu (chưa có /data/.initialized): redis-0 làm master, pod khác làm replica của redis-0;
-  #   - đã từng chạy (khởi động lạnh, sentinel chưa lên): KHÔNG tự nhận master (sau failover master có thể
-  #     là redis-1; tự nhận sẽ làm replica mới hơn bị đè). Chờ 2 phút, hết giờ thì exit 1 để pod thử lại.
-  # Rà 09/12 (agent phản biện): bản cũ mặc định redis-0 làm master cả lúc khởi động lạnh.
+  # Chọn vai trò lúc khởi động (rà 2 lần 09/12 bằng agent phản biện, giả lập 9 tình huống trên laptop):
+  #   - hỏi cả 3 sentinel, chỉ nhận master khi >= 2 sentinel cùng trả một tên pod redis hợp lệ
+  #     (sentinel cũ hoặc lỗi NOAUTH không quyết được một mình);
+  #   - đã từng chạy (/data/.initialized): không bao giờ tự nhận master; chờ đa số tối đa 120 s, hỏi lại sau
+  #     10 s phải ra cùng master, không thì exit 1 để pod thử lại;
+  #   - lần dựng đầu, chưa sentinel nào trả lời: redis-0 làm master;
+  #   - không marker (PVC mới/mất) mà sentinel nói mình là master: nếu pod kia đã có dữ liệu thì làm replica
+  #     của pod kia, không làm master rỗng.
   init-redis.sh: |
     #!/bin/sh
     set -eu
     NS=redis
-    SELF="$(hostname).redis-headless.${NS}.svc.cluster.local"
-    DEFAULT_MASTER="redis-0.redis-headless.${NS}.svc.cluster.local"
+    SUFFIX="redis-headless.${NS}.svc.cluster.local"
+    ME="$(hostname)"
+    SELF="${ME}.${SUFFIX}"
+    DEFAULT_MASTER="redis-0.${SUFFIX}"
     OUT=/run-conf/redis.conf
     cp /config/redis.conf "$OUT"
     {
@@ -39,24 +43,77 @@ data:
       echo "masterauth ${REDIS_PASSWORD}"
       echo "replica-announce-ip ${SELF}"
     } >> "$OUT"
+
+    # Chuẩn hoá (chữ thường, bỏ dấu chấm cuối) và chỉ nhận tên pod redis hợp lệ: lỗi NOAUTH, IDONTKNOW, IP lạ bị bỏ.
+    norm() { printf '%s' "$1" | tr -d '\r' | tr 'A-Z' 'a-z' | sed 's/\.$//'; }
+    valid() { case "$1" in "redis-"[0-9]".${SUFFIX}") return 0 ;; *) return 1 ;; esac; }
+
+    # Hỏi cả 3 sentinel; chỉ nhận master khi ít nhất 2 sentinel cùng trả một địa chỉ (đa số).
+    # ANSWERS = số sentinel trả lời hợp lệ (0 = chưa sentinel nào lên).
     MASTER=""
-    ask() {
+    ANSWERS=0
+    vote() {
+      MASTER=""; ANSWERS=0; ALL=""
       for i in 0 1 2; do
         # Mật khẩu qua REDISCLI_AUTH (không lộ trên dòng lệnh); timeout tránh treo khi sentinel không trả lời.
         M=$(REDISCLI_AUTH="$REDIS_PASSWORD" timeout 3 redis-cli \
               -h "sentinel-${i}.sentinel-headless.${NS}.svc.cluster.local" -p 26379 --raw \
               SENTINEL get-master-addr-by-name mymaster 2>/dev/null | head -n1 || true)
-        if [ -n "$M" ]; then MASTER="$M"; return 0; fi
+        M=$(norm "$M")
+        if valid "$M"; then ANSWERS=$((ANSWERS + 1)); ALL="$ALL $M"; fi
+      done
+      for c in $ALL; do
+        n=$(printf '%s\n' $ALL | grep -cxF "$c" || true)
+        if [ "$n" -ge 2 ]; then MASTER="$c"; return 0; fi
       done
       return 1
     }
+
+    # master_repl_offset của pod kia (0 nếu không hỏi được): > 0 nghĩa là pod kia đã có dữ liệu.
+    offset_of() {
+      o=$(REDISCLI_AUTH="$REDIS_PASSWORD" timeout 3 redis-cli -h "$1.${SUFFIX}" --raw INFO replication 2>/dev/null \
+            | tr -d '\r' | awk -F: '/^master_repl_offset:/ {print $2}' || true)
+      case "$o" in ''|*[!0-9]*) echo 0 ;; *) echo "$o" ;; esac
+    }
+
     if [ -f /data/.initialized ]; then
-      for n in $(seq 1 30); do ask && break; sleep 4; done
-      if [ -z "$MASTER" ]; then echo "đã từng chạy, chưa sentinel nào trả lời master, thử lại"; exit 1; fi
+      # Đã từng chạy: không bao giờ tự nhận master. Chờ đa số sentinel tối đa 120 s, hết giờ exit 1 để pod thử lại.
+      END=$(( $(date +%s) + 120 ))
+      until vote; do
+        if [ "$(date +%s)" -ge "$END" ]; then
+          echo "đã từng chạy, chưa đủ 2 sentinel cùng trả lời master ($ANSWERS trả lời hợp lệ), thử lại"; exit 1
+        fi
+        sleep 4
+      done
+      # Chờ 10 s cho sentinel trao đổi trạng thái (gossip) rồi hỏi lại; phải ra cùng master.
+      FIRST="$MASTER"
+      sleep 10
+      if ! vote || [ "$MASTER" != "$FIRST" ]; then
+        echo "sentinel chưa thống nhất ($FIRST rồi ${MASTER:-không đa số}), thử lại"; exit 1
+      fi
     else
-      ask || { MASTER="$DEFAULT_MASTER"; echo "lần dựng đầu, không sentinel nào trả lời: làm master mặc định $MASTER"; }
+      if vote; then
+        if [ "$MASTER" = "$SELF" ]; then
+          # Không có marker (PVC mới hoặc mất) mà sentinel nói mình là master: nếu pod kia đã có dữ liệu thì
+          # làm replica của nó, không làm master rỗng (replica sẽ đồng bộ theo và mất hết dữ liệu).
+          for p in redis-0 redis-1; do
+            [ "$p" = "$ME" ] && continue
+            OFF=$(offset_of "$p")
+            if [ "$OFF" -gt 0 ]; then
+              echo "PVC mới nhưng $p đã có dữ liệu (offset $OFF): làm replica của $p, sentinel sẽ failover sang nó"
+              MASTER="${p}.${SUFFIX}"
+            fi
+          done
+        fi
+      elif [ "$ANSWERS" -eq 0 ]; then
+        MASTER="$DEFAULT_MASTER"
+        echo "lần dựng đầu, không sentinel nào trả lời: làm master mặc định $MASTER"
+      else
+        echo "lần dựng đầu, sentinel trả lời nhưng chưa đủ 2 cùng ý ($ANSWERS trả lời hợp lệ), thử lại"; exit 1
+      fi
       touch /data/.initialized
     fi
+
     if [ "$MASTER" = "$SELF" ]; then
       echo "role: master ($SELF)"
     else
