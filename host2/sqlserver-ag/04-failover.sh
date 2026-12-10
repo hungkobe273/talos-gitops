@@ -35,5 +35,17 @@ else
   run_sql "$old" "$S/33-resume.sql"
   run_sql "$new" "$S/30-require-sync.sql"
 fi
+t2=$(date +%s.%N)
+if [[ ${2:-} != --down ]]; then
+  # 10/12: right after resume the old primary is NOT SYNCHRONIZING ~1 s; with REQUIRED_... = 1
+  # writes fail with Msg 988 until it catches up, so wait before check.sh writes.
+  for _ in $(seq 30); do
+    run_sql "$new" /dev/stdin <<<"SET NOCOUNT ON; SELECT COUNT(*) FROM sys.dm_hadr_database_replica_states WHERE synchronization_state_desc <> 'SYNCHRONIZED';" \
+      | grep -qx '0' && break
+    sleep 1
+  done
+  t2=$(date +%s.%N)
+fi
+log "writable again after $(awk "BEGIN{printf \"%.1f\", $t2-$t0}")s"
 log "role switch took $(awk "BEGIN{printf \"%.1f\", $t1-$t0}")s"
 "$SCRIPT_DIR/check.sh"
