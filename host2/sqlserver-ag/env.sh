@@ -27,7 +27,7 @@ log() { printf '%s %s\n' "$(date +%T)" "$*"; }
 
 vssh() { # vssh <vm> [cmd...]  (ssh from host2 into a lab VM)
   local vm=$1; shift
-  ssh -i "$HOST_KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+  ssh -i "$HOST_KEY" -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new \
       -o UserKnownHostsFile="$WORK_DIR/known_hosts" "ubuntu@${VM_IP[$vm]}" "$@"
 }
 

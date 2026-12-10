@@ -11,6 +11,8 @@ if [[ ${1:-} == rejoin ]]; then
   old=${2:?vm}
   log "$old: demote + resume"
   run_sql "$old" "$S/31-demote.sql"; run_sql "$old" "$S/33-resume.sql"
+  new=$([[ $old == sql1 ]] && echo sql2 || echo sql1)
+  run_sql "$new" "$S/30-require-sync.sql"
   "$SCRIPT_DIR/check.sh"; exit 0
 fi
 
@@ -25,7 +27,10 @@ if [[ ${2:-} != --down ]]; then
 fi
 run_sql "$new" "$S/32-force-failover.sql"
 t1=$(date +%s.%N)
-if [[ ${2:-} != --down ]]; then
+if [[ ${2:-} == --down ]]; then
+  # Commit would block waiting for the dead replica if REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT = 1.
+  run_sql "$new" "$S/34-no-require-sync.sql"
+else
   run_sql "$old" "$S/33-resume.sql"
   run_sql "$new" "$S/30-require-sync.sql"
 fi

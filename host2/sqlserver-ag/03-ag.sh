@@ -4,6 +4,11 @@ source "$(dirname "$0")/env.sh"
 load_secrets
 S=$SCRIPT_DIR/sql
 
+# 09/12: first mssql-server stop hung (unit TimeoutStopSec 30 min); cap it so virsh shutdown stays short.
+for vm in sql1 sql2; do
+  vssh "$vm" 'sudo mkdir -p /etc/systemd/system/mssql-server.service.d && printf "[Service]\nTimeoutStopSec=90\n" | sudo tee /etc/systemd/system/mssql-server.service.d/10-stop-timeout.conf >/dev/null && sudo systemctl daemon-reload'
+done
+
 log "sql1: certificate"; run_sql sql1 "$S/10-cert-primary.sql"
 log "copy certificate sql1 -> sql2 (via host2, not stored)"
 for f in dbm_certificate.cer dbm_certificate.pvk; do
