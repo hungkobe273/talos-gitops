@@ -10,7 +10,7 @@ for vm in "${up[@]}"; do
   run_sql "$vm" /dev/stdin <<<"SET NOCOUNT ON; SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local=1;" \
     | grep -q '^PRIMARY' && { primary=$vm; break; }
 done
-: "${primary:?no PRIMARY seen}"
+[[ -n $primary || ${1:-} == --no-write ]] || { echo "no PRIMARY seen" >&2; exit 1; }
 for vm in "${up[@]}"; do log "$vm status"; run_sql "$vm" "$S/20-status.sql"; done
 [[ ${1:-} == --no-write ]] && exit 0
 log "write on $primary"; run_sql "$primary" "$S/21-write-probe.sql"

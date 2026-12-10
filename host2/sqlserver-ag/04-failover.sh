@@ -23,7 +23,7 @@ log "failover $old -> $new ${2:-planned}"
 if [[ ${2:-} != --down ]]; then
   run_sql "$old" "$S/30-require-sync.sql"
   run_sql "$new" /dev/stdin <<<"SET NOCOUNT ON; SELECT synchronization_state_desc FROM sys.dm_hadr_database_replica_states WHERE is_local=1;"
-  run_sql "$old" "$S/31-demote.sql"
+  run_sql "$old" "$S/35-offline.sql"   # 10/12: SET ROLE = SECONDARY before force gives Msg 41104
 fi
 run_sql "$new" "$S/32-force-failover.sql"
 t1=$(date +%s.%N)
@@ -31,6 +31,7 @@ if [[ ${2:-} == --down ]]; then
   # Commit would block waiting for the dead replica if REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT = 1.
   run_sql "$new" "$S/34-no-require-sync.sql"
 else
+  run_sql "$old" "$S/31-demote.sql"
   run_sql "$old" "$S/33-resume.sql"
   run_sql "$new" "$S/30-require-sync.sql"
 fi
