@@ -127,7 +127,8 @@ sentinel kia lên lại (StatefulSet tạo lại sau vài giây nên cửa sổ 
 
 > **10/12: sentinel tách 2 StatefulSet.** `sentinel` (sentinel-0, sentinel-1) chỉ trên worker, `sentinel.conf` trên PVC
 > `local-path-retain`; `sentinel-cp` (sentinel-cp-0) trên cp1, emptyDir (cp1 có `/var/mnt` chỉ đọc). Khởi động lạnh thì 2/3
-> sentinel còn trạng thái, đủ đa số cho init redis; sentinel-cp-0 theo gossip. R4, R4b chạy được với cấu hình này.
+> sentinel còn trạng thái, đủ đa số cho init redis; sentinel-cp-0 theo gossip. R1–R4 đạt 10/12 (nhật ký); R4b chưa chạy.
+> Không còn cần scale Redis về 0 trước khi tắt cụm.
 
 R4, khởi động lạnh sau failover (kiểm bản sửa 09/12: pod đã từng chạy không tự nhận master). Làm sau R1, R2,
 khi master đang là **redis-1** (nếu chưa: `kubectl -n redis exec sentinel-0 -c sentinel -- redis-cli -p 26379 sentinel failover mymaster`).
