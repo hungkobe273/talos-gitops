@@ -67,6 +67,14 @@ data:
       - id: GHSA-hq85-5cpj-mr62
         statement: "uv in longhorn-instance-manager v1.13.0. Same as above; uv is not in PATH and never runs. Extended to 31/12. Rechecked 09/12: uv only in the image, not in PATH, no process maps it. Extended to 31/01/2027."
         expired_at: 2027-01-31
+      - id: CVE-2026-144304
+        paths: ["usr/lib/mysqlsh/lib/python3.13/site-packages/certifi-2026.2.25.dist-info/METADATA"]
+        statement: "certifi in mysql-shell of mysql:8.4.13-oraclelinux9 (same in 8.4.13.1, trivy 0.76.1 10/12). Pods run only mysqld as uid 999, /proc 10/12: nothing loads mysqlsh or python. Recheck when a new 8.4 tag appears."
+        expired_at: 2027-01-31
+      - id: CVE-2025-68121
+        paths: ["usr/local/bin/gosu"]
+        statement: "Go stdlib in gosu of mysql:8.4.13-oraclelinux9 (same in 8.4.13.1). Pods run as uid 999, entrypoint never calls gosu. Recheck when a new 8.4 tag appears."
+        expired_at: 2027-01-31
   scan.sh: |
     #!/bin/sh
     # One failed pull must not hide the other results: only CRITICAL (exit 10) fails the Job.
