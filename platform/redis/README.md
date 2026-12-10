@@ -44,7 +44,7 @@ Exporter `oliver006/redis_exporter:v1.99.0` chạy sidecar trong cả redis và 
 
 Đã kiểm 09/12: `promtool check rules` (trong pod Prometheus của cụm, đọc từ stdin): 6 rule hợp lệ (sau bản rà 09/12).
 Thử sau khi apply: R1 (xoá master) không được làm bắn `RedisNoMaster` vì failover nhanh hơn 2 phút;
-`kubectl -n redis scale sts sentinel --replicas=1` thì sau khoảng 5 phút `RedisSentinelQuorumLost` báo Telegram, scale lại 3.
+`kubectl -n redis scale sts sentinel --replicas=0` (còn mỗi sentinel-cp-0) thì sau khoảng 5 phút `RedisSentinelQuorumLost` báo Telegram, scale lại 2.
 Xem metric: Prometheus `redis_instance_info{namespace="redis"}`, `redis_sentinel_master_ok_sentinels`.
 Dashboard Grafana `Redis Sentinel (lab)` (uid `redis-sentinel-lab`, file `grafana-dashboard.yaml`): dashboard 763 của
 redis_exporter + hàng "Replication và Sentinel". Lúc thử R1 mở panel "Vai trò từng pod" để thấy master chuyển pod.
@@ -123,11 +123,11 @@ R2, master cũ lên lại: chạy lại lệnh kiểm vai trò ở bước 4: re
 
 R3, mất quorum: xoá 2 sentinel rồi xoá master ngay; sentinel còn lại chỉ thấy `+sdown`, không failover tới khi
 sentinel kia lên lại (StatefulSet tạo lại sau vài giây nên cửa sổ thử ngắn; muốn giữ lâu thì
-`kubectl -n redis scale sts sentinel --replicas=1`, thử xong scale lại 3).
+`kubectl -n redis scale sts sentinel --replicas=0`, còn sentinel-cp-0, thử xong scale lại 2).
 
-> **Lưu ý 09/12 (sau commit 3a606ab): sentinel đang dùng `emptyDir`, không còn PVC** (cp1 có `/var/mnt` chỉ đọc nên
-> local-path không tạo được PV cho sentinel đặt trên cp1). R4, R4b và mục khôi phục dưới đây viết cho sentinel có PVC,
-> **chưa đúng với cấu hình hiện tại**: xem mục "Giới hạn đã biết". Chưa chạy R4/R4b cho tới khi sửa.
+> **10/12: sentinel tách 2 StatefulSet.** `sentinel` (sentinel-0, sentinel-1) chỉ trên worker, `sentinel.conf` trên PVC
+> `local-path-retain`; `sentinel-cp` (sentinel-cp-0) trên cp1, emptyDir (cp1 có `/var/mnt` chỉ đọc). Khởi động lạnh thì 2/3
+> sentinel còn trạng thái, đủ đa số cho init redis; sentinel-cp-0 theo gossip. R4, R4b chạy được với cấu hình này.
 
 R4, khởi động lạnh sau failover (kiểm bản sửa 09/12: pod đã từng chạy không tự nhận master). Làm sau R1, R2,
 khi master đang là **redis-1** (nếu chưa: `kubectl -n redis exec sentinel-0 -c sentinel -- redis-cli -p 26379 sentinel failover mymaster`).
@@ -143,7 +143,7 @@ ssh -o BatchMode=yes kvm-host2 'date +%T; M=$(kubectl -n redis exec sentinel-0 -
 2. Xoá cùng lúc cả 5 pod (giả khởi động lạnh: sentinel và redis lên lại cùng lúc, IP mới):
 
 ```bash
-ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis delete pod redis-0 redis-1 sentinel-0 sentinel-1 sentinel-2 --wait=false'
+ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis delete pod redis-0 redis-1 sentinel-0 sentinel-1 sentinel-cp-0 --wait=false'
 ```
 
 3. Theo dõi tới khi 5 pod Ready, xem log init (pod đã từng chạy phải hỏi được sentinel, không được dòng "làm master mặc định"):
@@ -155,7 +155,7 @@ ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n redis get pods -o wide; for
 4. Kiểm kết quả:
 
 ```bash
-ssh -o BatchMode=yes kvm-host2 'date +%T; for s in sentinel-0 sentinel-1 sentinel-2; do echo "$s $(kubectl -n redis exec $s -c sentinel -- redis-cli -p 26379 sentinel get-master-addr-by-name mymaster | head -1)"; done; kubectl -n redis exec sentinel-0 -c sentinel -- redis-cli -p 26379 sentinel ckquorum mymaster; for p in redis-0 redis-1; do echo "$p $(kubectl -n redis exec $p -c redis -- redis-cli --no-auth-warning get r4) $(kubectl -n redis exec $p -c redis -- redis-cli info replication | grep -E "^role|master_link_status" | tr "\r\n" "  ")"; done; kubectl -n redis get pods -o custom-columns=POD:.metadata.name,INIT_RESTARTS:.status.initContainerStatuses[0].restartCount,RESTARTS:.status.containerStatuses[*].restartCount; kubectl -n redis logs sentinel-0 -c sentinel --since=15m | grep -E "switch-master|convert-to-slave|sdown|odown"; for p in redis-0 redis-1; do echo == $p; kubectl -n redis logs $p -c redis --since=15m | grep -E "MASTER MODE|MASTER <-> REPLICA sync|Full resync"; done'
+ssh -o BatchMode=yes kvm-host2 'date +%T; for s in sentinel-0 sentinel-1 sentinel-cp-0; do echo "$s $(kubectl -n redis exec $s -c sentinel -- redis-cli -p 26379 sentinel get-master-addr-by-name mymaster | head -1)"; done; kubectl -n redis exec sentinel-0 -c sentinel -- redis-cli -p 26379 sentinel ckquorum mymaster; for p in redis-0 redis-1; do echo "$p $(kubectl -n redis exec $p -c redis -- redis-cli --no-auth-warning get r4) $(kubectl -n redis exec $p -c redis -- redis-cli info replication | grep -E "^role|master_link_status" | tr "\r\n" "  ")"; done; kubectl -n redis get pods -o custom-columns=POD:.metadata.name,INIT_RESTARTS:.status.initContainerStatuses[0].restartCount,RESTARTS:.status.containerStatuses[*].restartCount; kubectl -n redis logs sentinel-0 -c sentinel --since=15m | grep -E "switch-master|convert-to-slave|sdown|odown"; for p in redis-0 redis-1; do echo == $p; kubectl -n redis logs $p -c redis --since=15m | grep -E "MASTER MODE|MASTER <-> REPLICA sync|Full resync"; done'
 ```
 
 Đạt khi:
@@ -170,11 +170,11 @@ Không đạt thì ghi lại log init (`-c config`) và log sentinel (`kubectl -
 dòng "chưa sentinel nào trả lời master" lặp nhiều lần (pod restart liên tục) hoặc sentinel thoát vì không phân giải được tên master.
 Ghi thời gian từ bước 2 tới khi 5 pod Ready vào nhật ký.
 
-R4b, sentinel cũ (cùng R4 nhưng một sentinel giữ master cũ): trước failover sang redis-1, xoá file trạng thái của một sentinel
-không được (PVC), nên làm bằng cách dừng nó trong lúc failover: `kubectl -n redis scale sts sentinel --replicas=2` (dừng
-sentinel-2), failover sang redis-1, ghi `r4`, rồi xoá cùng lúc redis-0, redis-1, sentinel-0, sentinel-1 và scale lại 3
-(sentinel-2 lên với file cũ ghi redis-0). Đạt khi giống R4: init in master redis-1 (đa số 2/3), sentinel-2 tự cập nhật
-theo hai sentinel kia (`get-master-addr-by-name` trên sentinel-2 ra redis-1 sau vài giây).
+R4b, sentinel cũ (cùng R4 nhưng sentinel trên emptyDir giữ master cũ): sentinel-cp-0 luôn lên lại với `redis-0`, nên R4
+đã gồm trường hợp này (một phiếu sai, hai phiếu đúng). Kiểm thêm sentinel-1 cũ (PVC): `kubectl -n redis scale sts sentinel
+--replicas=1` (dừng sentinel-1), failover sang redis-1, ghi `r4`, rồi xoá cùng lúc redis-0, redis-1, sentinel-0,
+sentinel-cp-0 và scale lại 2 (sentinel-1 lên với file cũ ghi redis-0, sentinel-cp-0 ghi redis-0). Lúc này đa số có thể
+là redis-0 (sai): init phải **không** thống nhất được hoặc chờ gossip, không được đồng bộ đè redis-1; ghi kết quả thật.
 
 Đưa master về redis-0 (không bắt buộc): `kubectl -n redis exec sentinel-0 -- redis-cli -p 26379 sentinel failover mymaster`.
 
@@ -193,7 +193,7 @@ ssh -o BatchMode=yes kvm-host2 'date +%T; for p in redis-0 redis-1; do echo "$p 
 2. Trỏ cả 3 sentinel sang pod đó (ví dụ redis-1), chạy trong từng sentinel (`REDISCLI_AUTH` có sẵn, mật khẩu lấy từ biến môi trường, không gõ tay):
 
 ```bash
-ssh -o BatchMode=yes kvm-host2 'date +%T; for s in sentinel-0 sentinel-1 sentinel-2; do kubectl -n redis exec $s -c sentinel -- sh -c "redis-cli -p 26379 sentinel remove mymaster; redis-cli -p 26379 sentinel monitor mymaster redis-1.redis-headless.redis.svc.cluster.local 6379 2; redis-cli -p 26379 sentinel set mymaster auth-pass \$REDISCLI_AUTH; redis-cli -p 26379 sentinel set mymaster down-after-milliseconds 5000; redis-cli -p 26379 sentinel set mymaster failover-timeout 60000"; done'
+ssh -o BatchMode=yes kvm-host2 'date +%T; for s in sentinel-0 sentinel-1 sentinel-cp-0; do kubectl -n redis exec $s -c sentinel -- sh -c "redis-cli -p 26379 sentinel remove mymaster; redis-cli -p 26379 sentinel monitor mymaster redis-1.redis-headless.redis.svc.cluster.local 6379 2; redis-cli -p 26379 sentinel set mymaster auth-pass \$REDISCLI_AUTH; redis-cli -p 26379 sentinel set mymaster down-after-milliseconds 5000; redis-cli -p 26379 sentinel set mymaster failover-timeout 60000"; done'
 ```
 
 3. `kubectl -n redis delete pod redis-0` (pod kia) để init hỏi lại và làm replica của master mới; kiểm như bước 4 của R4.
@@ -212,19 +212,13 @@ Vault: `vault kv metadata delete kv/redis/redis` (nếu bài Cluster không còn
 
 ## Giới hạn đã biết
 
-- **Sentinel trên `emptyDir` (từ 09/12, commit 3a606ab) làm mất bảo vệ khởi động lạnh.** Pod sentinel tạo lại thì
-  `sentinel.conf` viết lại từ đầu, theo dõi redis-0. Kịch bản mất dữ liệu: failover sang redis-1, ghi thêm, rồi tắt cả cụm
-  (hoặc cả 3 sentinel cùng restart); khi bật, cả 3 sentinel trả lời redis-0, init redis thấy đa số redis-0 nên redis-1
-  (dữ liệu mới hơn) làm replica và bị đồng bộ đè. Mất 1 sentinel thì không sao (2 sentinel kia còn trạng thái, gossip sửa).
-  Cách làm tạm: **gỡ hoặc scale Redis về 0 trước khi tắt cụm**; nếu đã failover thì `sentinel failover` về redis-0
-  trước khi tắt. Hai cách sửa, chưa làm:
-  1. cho sentinel đặt trên cp1 có chỗ ghi được (Talos user volume cho local-path trên cp1), hoặc không đặt sentinel
-     trên cp1 (mất miền lỗi thứ ba), để quay lại PVC;
-  2. sửa init redis: khi đã có marker, so `master_repl_offset` của 2 pod và chọn pod lớn hơn khi sentinel vừa mất
-     trạng thái (ví dụ `SENTINEL MASTER mymaster` báo `config-epoch` 0), không tin đa số sentinel.
-  Sau khi sửa mới chạy R4, R4b.
+- **Đã sửa 10/12: sentinel trên `emptyDir` làm mất bảo vệ khởi động lạnh** (09/12, commit 3a606ab). Nay 2/3 sentinel
+  có PVC. Còn lại: nếu khởi động lạnh mà một node worker không lên, chỉ còn 1 sentinel có trạng thái + sentinel-cp-0
+  (redis-0), init không đủ đa số thì chờ và restart thử lại, không tự chọn; đưa node lên hoặc làm theo mục khôi phục.
+  Tránh sentinel trên cp1 hẳn (2 sentinel) thì mất worker nào cũng không failover được nên không chọn. Longhorn cho
+  sentinel-cp không được vì Longhorn chỉ chạy trên w1, w2.
 
-- Mật khẩu nằm dạng rõ trong `/data/sentinel.conf` (hiện là emptyDir) và `redis.conf` (emptyDir); thư mục PV local-path trên node
+- Mật khẩu nằm dạng rõ trong `/data/sentinel.conf` (PVC trên worker, emptyDir trên cp1) và `redis.conf` (emptyDir); thư mục PV local-path trên node
   có quyền 0777. Chấp nhận được cho lab (đã ghi khi rà 09/12).
 - Khởi động lạnh: pod redis đã từng chạy chờ đa số sentinel trả lời master (tối đa khoảng 2 phút 10 s rồi restart thử
   lại), không tự nhận master. Script đã giả lập 9 tình huống trên laptop bằng `sh` của Git Bash, chưa chạy bằng busybox thật. Cần kiểm thật lần khởi động lạnh đầu tiên: sentinel có giữ đúng master sau failover không

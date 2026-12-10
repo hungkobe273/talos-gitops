@@ -1,6 +1,9 @@
-# 3 sentinel, quorum 2. Anti-affinity bắt buộc theo node + toleration control-plane: 2 worker chỉ
-# chứa 2 pod nên pod thứ 3 phải lên cp1 (miền lỗi thứ ba). Không lên w3 (không toleration cloud=gcp):
-# tunnel đứt thì sentinel ở w3 báo master chết giả.
+# 3 sentinel, quorum 2, split in two StatefulSets (10/12):
+#   - sentinel (sentinel-0, sentinel-1): workers w1/w2 only, sentinel.conf on a local-path-retain PVC, so
+#     after a cold start the majority (2/3) still knows the current master (fix for the 09/12 emptyDir limit);
+#   - sentinel-cp (sentinel-cp-0): cp1, third failure domain, emptyDir (cp1 cannot get a local-path PV).
+# Required pod anti-affinity on app=sentinel across both sets. Not on w3 (no toleration cloud=gcp):
+# a broken tunnel would make a sentinel there report the master down.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -10,15 +13,17 @@ metadata:
     app: sentinel
 spec:
   serviceName: sentinel-headless
-  replicas: 3
+  replicas: 2
   podManagementPolicy: Parallel
   selector:
     matchLabels:
       app: sentinel
+      sentinel-set: data
   template:
     metadata:
       labels:
         app: sentinel
+        sentinel-set: data
     spec:
       enableServiceLinks: false
       terminationGracePeriodSeconds: 10
@@ -28,6 +33,129 @@ spec:
         runAsGroup: 999
         seccompProfile:
           type: RuntimeDefault
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app: sentinel
+      initContainers:
+        - name: config
+          image: docker.io/library/redis:8.12.2-alpine
+          command: ["sh", "/config/init-sentinel.sh"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-auth
+                  key: password
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 32Mi}
+          securityContext: &csc
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: data, mountPath: /data}
+      containers:
+        - name: sentinel
+          image: docker.io/library/redis:8.12.2-alpine
+          command: ["redis-sentinel", "/data/sentinel.conf"]
+          ports:
+            - {name: sentinel, containerPort: 26379}
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: redis-auth
+                  key: password
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {memory: 64Mi}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli -p 26379 ping | grep -q PONG"]
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: 26379}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          securityContext: *csc
+          volumeMounts:
+            - {name: data, mountPath: /data}
+        # Exporter sidecar (B2): đọc INFO qua localhost, mở metrics :9121 cho ServiceMonitor.
+        - name: exporter
+          image: docker.io/oliver006/redis_exporter:v1.99.0
+          env:
+            - {name: REDIS_ADDR, value: "redis://localhost:26379"}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-auth
+                  key: password
+          ports:
+            - {name: metrics, containerPort: 9121}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 48Mi}
+          readinessProbe:
+            httpGet: {path: /health, port: 9121}
+            periodSeconds: 10
+          securityContext: *csc
+      volumes:
+        - name: config
+          configMap:
+            name: redis-config
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path-retain
+        resources:
+          requests:
+            storage: 64Mi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: sentinel-cp
+  namespace: redis
+  labels:
+    app: sentinel
+spec:
+  serviceName: sentinel-headless
+  replicas: 1
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app: sentinel
+      sentinel-set: cp
+  template:
+    metadata:
+      labels:
+        app: sentinel
+        sentinel-set: cp
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: ""
       tolerations:
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
@@ -109,10 +237,9 @@ spec:
         - name: config
           configMap:
             name: redis-config
-        # 09/12: emptyDir, not a local-path PVC. On cp1 (Talos control plane) /var/mnt is read-only, so the
-        # local-path helper cannot create the volume and sentinel-0 stays Pending. Limit: after a pod
-        # restart or cold start sentinel.conf starts again from redis-0 as master; remove Redis before
-        # shutting down the cluster, or give cp1 a user volume for local-path first (ke-hoach-db-ha.md).
+        # cp1 (Talos control plane): /var/mnt is read-only, local-path cannot create a PV here, so this
+        # one sentinel keeps its state in emptyDir. A restart makes it start from redis-0 as master again;
+        # it then learns the real master from the two persistent sentinels (higher config epoch).
         - name: data
           emptyDir:
             sizeLimit: 64Mi

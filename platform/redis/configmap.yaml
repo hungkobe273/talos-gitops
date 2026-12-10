@@ -54,10 +54,10 @@ data:
     ANSWERS=0
     vote() {
       MASTER=""; ANSWERS=0; ALL=""
-      for i in 0 1 2; do
+      for s in sentinel-0 sentinel-1 sentinel-cp-0; do
         # Mật khẩu qua REDISCLI_AUTH (không lộ trên dòng lệnh); timeout tránh treo khi sentinel không trả lời.
         M=$(REDISCLI_AUTH="$REDIS_PASSWORD" timeout 3 redis-cli \
-              -h "sentinel-${i}.sentinel-headless.${NS}.svc.cluster.local" -p 26379 --raw \
+              -h "${s}.sentinel-headless.${NS}.svc.cluster.local" -p 26379 --raw \
               SENTINEL get-master-addr-by-name mymaster 2>/dev/null | head -n1 || true)
         M=$(norm "$M")
         if valid "$M"; then ANSWERS=$((ANSWERS + 1)); ALL="$ALL $M"; fi
@@ -121,8 +121,8 @@ data:
       echo "replicaof ${MASTER} 6379" >> "$OUT"
     fi
 
-  # sentinel.conf nằm trên PVC vì sentinel tự ghi trạng thái (master hiện tại, epoch, các
-  # sentinel khác). Chỉ tạo lần đầu; khởi động lại thì giữ file cũ, chỉ cập nhật mật khẩu.
+  # sentinel.conf: sentinel-0, sentinel-1 trên PVC (giữ master hiện tại, epoch, các sentinel khác qua
+  # khởi động lạnh); sentinel-cp-0 trên emptyDir. Chỉ tạo lần đầu; khởi động lại thì giữ file cũ, chỉ cập nhật mật khẩu.
   init-sentinel.sh: |
     #!/bin/sh
     set -eu
