@@ -9,8 +9,10 @@ S=$SCRIPT_DIR/sql
 
 if [[ ${1:-} == rejoin ]]; then
   old=${2:?vm}
-  log "$old: demote + resume"
-  run_sql "$old" "$S/31-demote.sql"; run_sql "$old" "$S/33-resume.sql"
+  # 10/12: after a crash the old primary comes back as PRIMARY too (split-brain, CLUSTER_TYPE = NONE);
+  # SET ROLE = SECONDARY on an online primary gives Msg 41104, so take it OFFLINE first.
+  log "$old: offline + demote + resume"
+  run_sql "$old" "$S/35-offline.sql"; run_sql "$old" "$S/31-demote.sql"; run_sql "$old" "$S/33-resume.sql"
   new=$([[ $old == sql1 ]] && echo sql2 || echo sql1)
   run_sql "$new" "$S/30-require-sync.sql"
   "$SCRIPT_DIR/check.sh"; exit 0
