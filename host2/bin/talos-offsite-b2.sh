@@ -23,8 +23,8 @@ call() {
   code=$(curl -sS -o "$BODY" -w '%{http_code}' "$@" 2>/dev/null) || code=${code:-000}
   case $code in
     2??) return 0 ;;
-    000|408|429|5??) echo "B2 $step: HTTP $code, retry"; return 1 ;;
-    *) echo "B2 $step: HTTP $code $(head -c 200 "$BODY" | tr -d '\n')"; return 2 ;;
+    000|408|429|5??) echo "WARN: B2 $step HTTP $code, retry"; return 1 ;;
+    *) echo "ERROR: B2 $step HTTP $code $(head -c 200 "$BODY" | tr -d '\n')"; return 2 ;;
   esac
 }
 json() { python3 -c "import sys,json;d=json.load(open(sys.argv[1]));print($1)" "$BODY"; }
@@ -46,9 +46,9 @@ attempt() {
 n=1
 for wait in 10 20 40 60 0; do
   rc=0; attempt || rc=$?
-  [ $rc -eq 0 ] && { [ $n -gt 1 ] && echo "B2 ok after $n attempts"; exit 0; }
+  [ $rc -eq 0 ] && { [ $n -gt 1 ] && echo "WARN: B2 ok after $n attempts"; exit 0; }
   [ $rc -eq 2 ] && exit 1
   [ $wait -eq 0 ] && break
   sleep $wait; n=$((n + 1))
 done
-echo "B2 upload failed after $n attempts"; exit 1
+echo "ERROR: B2 upload failed after $n attempts"; exit 1
