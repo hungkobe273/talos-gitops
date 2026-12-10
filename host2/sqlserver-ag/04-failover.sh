@@ -12,7 +12,10 @@ if [[ ${1:-} == rejoin ]]; then
   # 10/12: after a crash the old primary comes back as PRIMARY too (split-brain, CLUSTER_TYPE = NONE);
   # SET ROLE = SECONDARY on an online primary gives Msg 41104, so take it OFFLINE first.
   log "$old: offline + demote + resume"
-  run_sql "$old" "$S/35-offline.sql"; run_sql "$old" "$S/31-demote.sql"; run_sql "$old" "$S/33-resume.sql"
+  run_sql "$old" "$S/35-offline.sql"
+  # Right after OFFLINE, SET ROLE = SECONDARY still gives 41104; it worked ~40 s later on 10/12. Retry.
+  for i in $(seq 12); do run_sql "$old" "$S/31-demote.sql" && break; [[ $i == 12 ]] && exit 1; sleep 5; done
+  run_sql "$old" "$S/33-resume.sql"
   new=$([[ $old == sql1 ]] && echo sql2 || echo sql1)
   run_sql "$new" "$S/30-require-sync.sql"
   "$SCRIPT_DIR/check.sh"; exit 0

@@ -285,8 +285,8 @@ Chạy sau khi tắt cụm (10:27). Script: `host2/sqlserver-ag/` (README có c�
 |---|---|---|
 | 1 | 10:28:00–10:29:35 | Xong. `sql-net` (autostart tắt), `sql1` 10.20.0.11, `sql2` 10.20.0.12, 2 vCPU, 2,5 GiB, autostart tắt; SSH và ping nhau được. Tải ảnh Ubuntu 24.04 mất 57 giây, cả bước dưới 2 phút (ước 45). |
 | 2 | 10:30–10:57 | Xong. SQL Server 2022 Developer 16.0.4335.5 + mssql-tools18 trên cả hai, `IsHadrEnabled = 1`, `memorylimitmb 1536`. Hai lỗi, đã sửa trong script (xem dưới). |
-| 3 | chưa chạy | Dừng ở đây vì Hưng bận buổi chiều. Lệnh: `./03-ag.sh`. |
-| 4 | chưa chạy | `./04-failover.sh sql2`. |
+| 3 | 10/12 13:22 | Xong, xem 7.8. |
+| 4 | 10/12 13:34–14:51 | Xong, kể cả primary chết và split-brain, xem 7.8. |
 | 5 | ngày khác | Pacemaker. |
 
 Lỗi gặp ở bước 2:
@@ -296,6 +296,39 @@ Lỗi gặp ở bước 2:
 - Nếu dựng lại từ đầu nên dùng Ubuntu 22.04 (bản Microsoft hỗ trợ chính thức) để tránh cả hai lỗi.
 
 Trạng thái cuối ngày: 2 VM tắt bằng `virsh shutdown`, không xoá; mật khẩu ở `~/sqlserver-ag/secrets.env` (600) trên host2. Buổi sau: tắt cụm, `virsh start sql1 sql2`, chạy bước 3 rồi 4 (khoảng 20 phút).
+
+### 7.8 Kết quả 10/12: bước 3 và 4
+
+Chạy sau khi cụm tắt (10:47), VM bật 13:09. Script sửa trong ngày (commit 7e9b37e, 19490c4, e602144, be2bfb0 và commit ghi tài liệu này).
+
+| Việc | Giờ | Kết quả |
+|---|---|---|
+| Bật `sql-net`, sql1, sql2 | 13:09:16–13:10:44 | `mssql-server` active, `IsHadrEnabled = 1` hai bên |
+| Bước 3 `./03-ag.sh` | 13:22:15–13:22:55 (40 s) | certificate, endpoint 5022, `labdb`, `ag1` (NONE, SYNCHRONOUS_COMMIT, seeding tự động); hai bên `SYNCHRONIZED` sau khoảng 7 s; ghi ở sql1 đọc được ở sql2 |
+| Failover có kế hoạch sql1 sang sql2 | 13:34:59 | đổi vai 2,5 s; ghi lại được sau khoảng 6–7 s (theo errorlog); dữ liệu đủ |
+| Failover có kế hoạch sql2 sang sql1 | 14:20:20 | đổi vai 4,0 s; ghi lại được sau 9,4 s (script đo); dữ liệu đủ |
+| sql1 chết (`virsh destroy`, đang là primary) | 14:25:22 | `./04-failover.sh sql2 --down`: đổi vai 0,9 s, ghi lại được sau 1,6 s; không mất dòng (sql1 vừa đồng bộ) |
+| sql1 bật lại | 14:26:19 | **split-brain**: sql1 tự lên PRIMARY_NORMAL, hai máy cùng PRIMARY, không thấy nhau |
+| Rejoin sql1 | 14:50:14–14:51:06 | OFFLINE sql1 (về RESOLVING), `SET ROLE = SECONDARY` lần đầu lỗi 41104, chạy lại sau 40 s thì được; resume; hai bên `SYNCHRONIZED`, 5 dòng hai bên |
+
+Lỗi và bài học:
+
+- Failover có kế hoạch với `CLUSTER_TYPE = NONE`: phải `ALTER AVAILABILITY GROUP ag1 OFFLINE` ở primary cũ, rồi `FORCE_FAILOVER_ALLOW_DATA_LOSS` ở máy mới, rồi mới `SET (ROLE = SECONDARY)` và `SET HADR RESUME` ở máy cũ. Hạ vai trước khi force báo Msg 41104 (script ban đầu sai thứ tự).
+- Với `REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT = 1`, ngay sau đổi vai ghi bị chặn (Msg 988) khoảng 1 s cho tới khi máy cũ đồng bộ lại. Script chờ `SYNCHRONIZED` trước khi ghi. Khi primary cũ chết, script đặt lại về 0, nếu không mọi lệnh ghi bị chặn.
+- AG kiểu NONE không có trọng tài: máy chết bật lại vẫn giữ vai PRIMARY, gây split-brain cho tới khi người vận hành hạ vai bằng tay. App nối thẳng vào sql1 lúc đó có thể ghi vào bản sai. Đây là lý do chính để làm bước 5 (Pacemaker, `CLUSTER_TYPE = EXTERNAL`).
+- `last_id` nhảy 2 lên 1002 rồi 2002 sau mỗi lần đổi vai: IDENTITY cache 1000 giá trị bị bỏ, không mất dòng. App cần id liên tục thì tắt `IDENTITY_CACHE` hoặc dùng sequence.
+- Đặt `TimeoutStopSec=90` cho `mssql-server` trong VM để `virsh shutdown` không treo (lỗi dừng của 09/12).
+
+Còn lại (bước 5, ngày khác): Pacemaker + `mssql-server-ha`, AG `CLUSTER_TYPE = EXTERNAL`, listener 10.20.0.20, trọng tài thứ ba.
+
+Ước tính RAM cho trọng tài:
+
+| Cách | RAM thêm | Ghi chú |
+|---|---|---|
+| VM `sql3` replica configuration-only (SQL Server Express) | 2 GiB VM, `memorylimitmb` 1024 | Microsoft khuyên dùng cho AG 2 replica đồng bộ; tổng 3 VM khoảng 7 GiB |
+| Quorum device `corosync-qnetd` chạy trên host2 | dưới 100 MiB, không cần VM | chỉ giải quorum Pacemaker, AG vẫn 2 replica |
+
+Khi cụm tắt host2 còn khả dụng khoảng 14,6 GiB (đo 10/12 10:48), nên cả hai cách đều vừa; khi cụm chạy thì không chạy được VM SQL nào (mục 7.1).
 
 ## 7. Kết quả 09/12/2026
 
