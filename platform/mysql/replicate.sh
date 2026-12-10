@@ -3,6 +3,8 @@
 # Run on host2: sh platform/mysql/replicate.sh mysql-0 mysql-1
 # Also used after a failover to turn the old primary into a replica (ke-hoach-db-ha.md test M4).
 # Passwords stay inside the cluster: read from Secret mysql-secrets and sent over stdin only.
+# 10/12: retry 200 x 30 s (100 min) instead of the default 10 x 60 s, so a replica keeps trying
+# after a cold start where the primary comes up late.
 set -eu
 export KUBECONFIG="$HOME/talos-kvm/kubeconfig"
 src=${1:?source pod}; rep=${2:?replica pod}
@@ -26,7 +28,8 @@ STOP REPLICA;
 CHANGE REPLICATION SOURCE TO
   SOURCE_HOST='$src.mysql-headless.$ns.svc.cluster.local',
   SOURCE_USER='repl', SOURCE_PASSWORD='$repl',
-  SOURCE_AUTO_POSITION=1, SOURCE_SSL=1, GET_SOURCE_PUBLIC_KEY=1;
+  SOURCE_AUTO_POSITION=1, SOURCE_SSL=1, GET_SOURCE_PUBLIC_KEY=1,
+  SOURCE_CONNECT_RETRY=30, SOURCE_RETRY_COUNT=200;
 START REPLICA;
 SET PERSIST super_read_only = ON;
 SQL
