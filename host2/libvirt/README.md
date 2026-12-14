@@ -22,7 +22,7 @@ for v in cp1 w1 w2; do sudo virsh define $v.xml && sudo virsh autostart $v; done
 ```
 
 Đĩa không nằm trong Git. Mất đĩa Longhorn (`*-longhorn.qcow2`): tạo lại bằng `qemu-img create -f qcow2 ... 20G`, Longhorn tự dựng lại bản sao từ worker kia. Còn file qcow2 thì chỉ cần `define` rồi bật. Mất đĩa: tạo qcow2 mới
-(`qemu-img create -f qcow2`), boot từ ISO `talos-v1.14.2-qga-amd64.iso`, áp machine config dựng từ
+(`qemu-img create -f qcow2`), boot từ ISO `talos-v1.14.7-qga-amd64.iso`, áp machine config dựng từ
 `secrets.yaml` trong bundle backup và các patch ở [talos/](../../talos/README.md).
 
 Cấu hình host liên quan (không nằm trong XML): `/etc/default/libvirt-guests` để `ON_BOOT=ignore`,

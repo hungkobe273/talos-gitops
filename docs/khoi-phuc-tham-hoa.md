@@ -56,7 +56,7 @@ Quy tắc chung:
 ## 3. Mất đĩa một worker
 
 1. Trên host2: xem cỡ đĩa cũ trong XML hoặc `virsh domblkinfo w1 vda` của worker còn lại, rồi `qemu-img create -f qcow2 /var/lib/libvirt/images/w1.qcow2 <cỡ đó>`. Đĩa Longhorn `w1-longhorn.qcow2` 20G nếu mất. XML VM ở `host2/libvirt/` (`virsh define` nếu VM cũng mất).
-2. Boot từ ISO `talos-v1.14.2-qga-amd64.iso` (đã gắn ở cdrom trong XML; mất ISO thì tải lại từ Image Factory theo schematic trong `talos/`). Node vào chế độ maintenance.
+2. Boot từ ISO `talos-v1.14.7-qga-amd64.iso` (đã gắn ở cdrom trong XML; mất ISO thì tải lại từ Image Factory theo `talos/schematics/qga.yaml`, sha256 ở `talos/README.md`). Node vào chế độ maintenance.
 3. Áp `w1.yaml` lấy từ bundle (đã gồm mọi patch). Node mới chưa có cấu hình nên lần áp đầu buộc phải dùng chế độ maintenance (`--insecure`); làm đúng một lần, với đúng file của node đó, và chắc chắn IP đó là VM mới.
 4. Xoá node cũ trong Kubernetes nếu còn (`kubectl delete node <tên cũ>`), đợi node mới Ready.
 5. Longhorn tự dựng lại bản sao từ worker còn lại. Kiểm: mọi volume `healthy`, Vault `Sealed false`, Grafana lên.
@@ -83,7 +83,7 @@ Chưa diễn tập: nên thử một lần trên cụm tạm trước khi phải
 
 ### 5.1 Dựng cụm tạm trên GCP
 
-Dựa trên diễn tập 05/11 (`TTS_QTDV/design/velero-dien-tap-khoi-phuc.md`, bước 8 trở đi), nhưng **kịch bản đó chạy lệnh trên host2**. Khi host2 đã chết, máy trạm là laptop, hoặc một VM GCP tạm cài `talosctl` 1.14.2, `kubectl`, `helm`, `jq`, `kubeseal`, `gcloud`, `vault`. Mọi lệnh `ssh kvm-host2 '...'` trong kịch bản chạy thẳng trên máy trạm.
+Dựa trên diễn tập 05/11 (`TTS_QTDV/design/velero-dien-tap-khoi-phuc.md`, bước 8 trở đi), nhưng **kịch bản đó chạy lệnh trên host2**. Khi host2 đã chết, máy trạm là laptop, hoặc một VM GCP tạm cài `talosctl` 1.14.7, `kubectl`, `helm`, `jq`, `kubeseal`, `gcloud`, `vault`. Mọi lệnh `ssh kvm-host2 '...'` trong kịch bản chạy thẳng trên máy trạm.
 
 1. Tải và giải mã bundle mới nhất (mục 1.2) vào thư mục 700 trên máy trạm.
 2. Chọn secret cụm:
@@ -106,7 +106,7 @@ Dựa trên diễn tập 05/11 (`TTS_QTDV/design/velero-dien-tap-khoi-phuc.md`, 
 
 ### 5.2 Dựng lại host2
 
-1. Cài Ubuntu 24.04, user `ngochung`. Gói: libvirt/qemu, haproxy, curl, python3, gpg, `talosctl` 1.14.2, `kubectl`, `helm`, `jq`, `kubeseal`, `vault`. ISO `talos-v1.14.2-qga-amd64.iso` (Image Factory, schematic trong `talos/`). Nhập khoá công khai `host2/gpg/talos-offsite-pub.asc`.
+1. Cài Ubuntu 24.04, user `ngochung`. Gói: libvirt/qemu, haproxy, curl, python3, gpg, `talosctl` 1.14.7, `kubectl`, `helm`, `jq`, `kubeseal`, `vault`. ISO `talos-v1.14.7-qga-amd64.iso` (Image Factory, schematic trong `talos/`). Nhập khoá công khai `host2/gpg/talos-offsite-pub.asc`.
 2. Clone `talos-gitops` (HTTPS, không cần khoá).
 3. libvirt: theo `host2/libvirt/README.md` (mạng `talos-net`, pool `images`, VM `cp1`, `w1`, `w2`).
 4. Chép từ bundle vào `~/talos-kvm/`: `secrets.yaml`, `talosconfig`, `kubeconfig`, machine config, `vault-init.json`, `vault-snapshot-token`, `*-password.txt` (quyền 600). Khoá tunnel về `~/.ssh/gcp-tunnel`.

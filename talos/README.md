@@ -27,7 +27,10 @@ khỏi thư mục ngày 15/11; xem lại trong lịch sử git nếu cần. Từ
 `keycloak.talos.internal` (kiểm bằng `talosctl -n <node> read /etc/hosts`).
 
 **Schematic (extension):** w1, w2 dùng [schematics/longhorn.yaml](schematics/longhorn.yaml) (ID `53513e54...`: qemu-guest-agent,
-iscsi-tools, util-linux-tools) từ 06/11; cp1 và w3 vẫn schematic cũ `ce4c9805...` (chỉ qemu-guest-agent). Khi upgrade Talos
+iscsi-tools, util-linux-tools) từ 06/11; cp1 và w3 vẫn schematic cũ `ce4c9805...` (chỉ qemu-guest-agent, [schematics/qga.yaml](schematics/qga.yaml), ID đầy đủ
+`ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515`). ISO cp1 từ 14/12: `talos-v1.14.7-qga-amd64.iso`
+(`https://factory.talos.dev/image/<ID>/v1.14.7/metal-amd64.iso`, sha256
+`a71c7a06876c12a0b2307534566ce55c512b54846a707e919802803a891cca75`). Khi upgrade Talos
 phải ghi rõ `--image factory.talos.dev/metal-installer/<ID>:<version>` đúng schematic của từng node. Document
 `UnattendedInstallConfig` trong machine config của w1, w2 vẫn ghi image `ce4c9805...` (chỉ dùng khi cài lại node), cần
 đổi sang `53513e54...` trước lần cài lại.
