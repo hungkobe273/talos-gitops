@@ -244,7 +244,7 @@ grafana:
   resources:
     requests:
       cpu: 20m
-      memory: 704Mi        # 29/10: p95 7 ngày 608Mi (trước 384Mi); OOM-kill trên w2 sáng 29/10
+      memory: 640Mi        # 14/12: 704 -> 640 (still above p95 608Mi; limit unchanged), Pending after cold start. 29/10: p95 7d 608Mi, OOM-kill on w2
     limits:
       memory: 1536Mi
   # 29/10: every container gets a memory request (ValidatingAdmissionPolicy require-memory-request).

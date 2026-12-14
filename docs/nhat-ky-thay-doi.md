@@ -8,6 +8,7 @@ Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đâ
 
 | Thay đổi | Lý do | Commit |
 |---|---|---|
+| Grafana memory request 704Mi -> 640Mi (`platform/monitoring/values.yaml`, limit 1536Mi giữ nguyên, vẫn trên p95 7 ngày 608Mi). Sau khởi động lạnh `kps-grafana` Pending (cần 896Mi cả sidecar; w1 còn 532Mi, w2 190Mi). Nguyên nhân thêm: pod ưu tiên w3 (prometheus-operator, kube-state-metrics, velero trên w1; argo-rollouts, sealed-secrets trên w2) nằm lại on-prem vì w3 Ready muộn, descheduler-w3 08:45 không đuổi chúng (log không nhắc tới, cần xem). Không cho Grafana lên w3 vì PVC Longhorn, Longhorn không chạy trên w3. Sidecar giữ 96Mi (max 90/86Mi) | Grafana Pending sáng 14/12 | xem commit |
 | `bao-cao.md`: viết đủ dòng tuần 07–11/12 (MySQL drill khôi phục và chết đột ngột, Redis Sentinel tách PVC/emptyDir và R1–R4, SQL Server AG bước 1–4 và bài học split-brain, xoá cp2/cp3, ignore CVE MySQL tới 31/01/2027, B2 thử lại; 11/12 không làm), thêm 2 sự cố 10/12 và hạn 31/01/2027 cho CVE MySQL | Báo cáo tuần | xem commit |
 
 ## 10/12/2026
