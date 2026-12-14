@@ -4,6 +4,12 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 14/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| `bao-cao.md`: viết đủ dòng tuần 07–11/12 (MySQL drill khôi phục và chết đột ngột, Redis Sentinel tách PVC/emptyDir và R1–R4, SQL Server AG bước 1–4 và bài học split-brain, xoá cp2/cp3, ignore CVE MySQL tới 31/01/2027, B2 thử lại; 11/12 không làm), thêm 2 sự cố 10/12 và hạn 31/01/2027 cho CVE MySQL | Báo cáo tuần | xem commit |
+
 ## 10/12/2026
 
 | Thay đổi | Lý do | Commit |
