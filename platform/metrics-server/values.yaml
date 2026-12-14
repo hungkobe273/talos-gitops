@@ -12,4 +12,14 @@ resources:
   requests: {cpu: 50m, memory: 64Mi}
   limits: {memory: 128Mi}
 # No priorityClassName (0): movable, may be preempted at cold start; talos-pinned is for local-path pods.
-# No toleration for w3 (cloud=gcp:NoSchedule): it stays on w1/w2, which are on whenever the cluster is.
+# 14/12: prefers w3 (cluster is only used in daytime); back on-prem when w3 is off
+# (KubeAggregatedAPIDown may fire for a few minutes while it moves).
+tolerations:
+  - {key: cloud, operator: Equal, value: gcp, effect: NoSchedule}
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions:
+            - {key: kubernetes.io/hostname, operator: In, values: ["w3"]}

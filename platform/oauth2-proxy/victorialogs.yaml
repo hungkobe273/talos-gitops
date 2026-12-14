@@ -32,6 +32,16 @@ spec:
         runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+      # 14/12: prefers w3 (stateless; the UIs are used in daytime only).
+      tolerations:
+        - {key: cloud, operator: Equal, value: gcp, effect: NoSchedule}
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - {key: kubernetes.io/hostname, operator: In, values: ["w3"]}
       containers:
         - name: oauth2-proxy
           image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6

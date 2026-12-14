@@ -5,10 +5,12 @@
 # Case 19/11: w3 stopped 18/11 10:20, kubelet ended argo-rollouts (TerminationByKubelet), the
 # replacement ran on w2 and stayed there; the scheduler never moves running pods.
 kind: CronJob
-# UTC (kube-controller-manager). 01:45-09:45 UTC = 08:45-16:45 VN, Mon-Fri, while w3 is up
-# (08:15-17:15, Ready about 08:36 after a cold start). Hourly at :45 so it does not add to the
+# UTC (kube-controller-manager). 01:55-09:55 UTC = 08:55-16:55 VN, Mon-Fri, while w3 is up
+# (08:15-17:15, Ready about 08:36 after a cold start). Hourly at :55 so it does not add to the
 # :00/:30 runs of the main release (etcd write spikes on cp1, 13/11). Most runs evict nothing.
-schedule: "45 1-9 * * 1-5"
+# 14/12: :45 -> :55. w3 was Ready 08:46:12 after the cold start, the 08:45 run saw it NotReady and
+# left 8 prefer-w3 pods on w1/w2 (Grafana Pending). :55 is still clear of the :00/:30 main runs.
+schedule: "55 1-9 * * 1-5"
 startingDeadlineSeconds: 300
 successfulJobsHistoryLimit: 1
 failedJobsHistoryLimit: 1
