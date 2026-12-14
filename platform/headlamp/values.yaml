@@ -20,6 +20,11 @@ securityContext:
   capabilities:
     drop: ["ALL"]
 
+# 14/12: pods on w3 cannot reach the LAN address *.talos.internal resolves to (HAProxy on host2);
+# go straight to the Traefik Service ClusterIP instead (same SNI/cert). Update if the traefik Service is recreated.
+hostAliases:
+  - ip: "10.107.12.237"
+    hostnames: [keycloak.talos.internal]
 # 14/12: prefers w3 (stateless, 96Mi off w2); back on-prem when w3 is off.
 tolerations:
   - {key: cloud, operator: Equal, value: gcp, effect: NoSchedule}
