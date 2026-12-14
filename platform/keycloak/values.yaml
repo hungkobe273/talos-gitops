@@ -239,7 +239,17 @@ extraVolumeMounts: |
 # Keycloak (limit 1Gi) and Grafana (limit 1536Mi) on the same worker (21/10 on w1, 22/10 on w2).
 # Preferred only: with one worker down, both still run on the remaining one.
 # The labels are written out (chart selector labels for release "keycloak").
+# 14/12: prefers w3 (Hưng uses the cluster in daytime only; DB is Supabase on the Internet, so w3 is no
+# farther from it). Back on-prem when w3 is off. Frees 768Mi on w2.
+tolerations:
+  - {key: cloud, operator: Equal, value: gcp, effect: NoSchedule}
 affinity: |
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions:
+            - {key: kubernetes.io/hostname, operator: In, values: ["w3"]}
   podAntiAffinity:
     requiredDuringSchedulingIgnoredDuringExecution:
       - labelSelector:

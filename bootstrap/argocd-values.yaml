@@ -59,6 +59,16 @@ configs:
 # Requests/limits (2026-10-22 scan): working set max 1h controller 459Mi, repo 82Mi, server 42Mi,
 # appset 34Mi, redis 19Mi. Request ~ usage so the scheduler sees it; limit ~2x as a runaway cap. No CPU limit.
 server:
+  # 14/12: prefers w3 like the other Argo CD pods (UI used in daytime only); frees 224Mi on w1.
+  tolerations:
+    - {key: cloud, operator: Equal, value: gcp, effect: NoSchedule}
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+              - {key: kubernetes.io/hostname, operator: In, values: ["w3"]}
   resources:
     requests:
       cpu: 20m
