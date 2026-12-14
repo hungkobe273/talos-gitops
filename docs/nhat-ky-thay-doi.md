@@ -8,6 +8,7 @@ Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đâ
 
 | Thay đổi | Lý do | Commit |
 |---|---|---|
+| Job image-scan 09:45 (`image-scan-29953605`) **Complete, critical_images=0**, 54 image `result=ok`, không `result=error`: lần đầu xanh sau ignore 2 CVE MySQL. descheduler-w3 chạy theo lịch mới 09:55:05, thấy cả w3, đuổi `alertmanager-0` từ w2, pod lên lại trên w3 | Kiểm sáng, kiểm lịch :55 | – |
 | Kết quả 09:18: `helm upgrade argocd` rev 21, argocd-server trên w3 đọc được discovery Keycloak ("OIDC supported scopes"); headlamp, 3 oauth2-proxy mới trên w3, oauth2-proxy-prometheus khởi tạo OIDC được | Kiểm bản sửa hostAliases | – |
 | **Lỗi sau khi dời lên w3: đăng nhập Argo CD qua Keycloak treo** (09:13). `keycloak.talos.internal` phân giải ra IP LAN của HAProxy trên host2, từ w3 không tới được (thử `/dev/tcp` từ keycloak-0 trên w3: LAN 443 lỗi, Service traefik 443 được); argocd-server log lặp "Initializing OIDC provider". Grafana không lỗi vì chạy trên w1. Sửa: `hostAliases` keycloak.talos.internal -> ClusterIP Service traefik cho argocd (global, `helm upgrade` tay), headlamp, 3 oauth2-proxy. Bài học: pod gọi tên `*.talos.internal` không chạy được trên w3 nếu không có alias | Hưng báo Argo CD không vào được | xem commit |
 | Kết quả 09:12: `helm upgrade argocd` rev 20 (09:10:56), argocd-server lên w3; keycloak-0 lên w3, 2/2 Ready 09:12, Application `keycloak` Healthy, endpoint OIDC trả về từ w1 qua tunnel khoảng 0,1 s. Request RAM w1 76%, w2 51%, w3 59%. Toàn bộ Argo CD giờ chạy trên w3 | Hưng yêu cầu dùng w3 nhiều hơn | – |
