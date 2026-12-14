@@ -1,0 +1,7 @@
+# Image Factory schematic of cp1 and the boot ISO (qemu-guest-agent only). Expected ID starts with ce4c9805
+# (see talos/README.md). Get the ID: curl -X POST --data-binary @qga.yaml https://factory.talos.dev/schematics
+# ISO: https://factory.talos.dev/image/<ID>/<version>/metal-amd64.iso
+customization:
+  systemExtensions:
+    officialExtensions:
+      - siderolabs/qemu-guest-agent
