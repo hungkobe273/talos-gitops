@@ -4,6 +4,14 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 15/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| Cảnh báo `WorkerMemoryRequestsHigh`: tổng memory request pod Running/Pending trên worker > 90% allocatable trong 15 phút (record `node:memory_requests:ratio`, bỏ cp1), `platform/monitoring/manifests/prometheusrule-node-requests.yaml`. Chưa kiểm Prometheus nạp (cần lên `main`) | Sáng 14/12 w2 95%, Grafana Pending | xem commit |
+| `kien-truc.md` mục w3: danh sách pod ưu tiên w3 sau 14/12, pod giữ on-prem và lý do, `hostAliases` keycloak -> traefik, descheduler-w3 :55. Lệnh cho việc 1, 3, 4, đề xuất CoreDNS (việc 5, chưa áp dụng) ở `docs/viec-15-12-lenh.md` | Việc 15/12 | xem commit |
+| Việc 3 rà tĩnh trong repo: ngoài 5 chỗ có alias, không pod ưu tiên w3 nào cấu hình gọi `*.talos.internal`; còn chờ kiểm trên cụm | Việc 15/12 | – |
+
 ## 14/12/2026
 
 | Thay đổi | Lý do | Commit |
