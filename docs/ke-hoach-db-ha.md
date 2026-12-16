@@ -287,7 +287,7 @@ Chạy sau khi tắt cụm (10:27). Script: `host2/sqlserver-ag/` (README có c�
 | 2 | 10:30–10:57 | Xong. SQL Server 2022 Developer 16.0.4335.5 + mssql-tools18 trên cả hai, `IsHadrEnabled = 1`, `memorylimitmb 1536`. Hai lỗi, đã sửa trong script (xem dưới). |
 | 3 | 10/12 13:22 | Xong, xem 7.8. |
 | 4 | 10/12 13:34–14:51 | Xong, kể cả primary chết và split-brain, xem 7.8. |
-| 5 | 16/12 chiều | Thiết kế và script ở 7.9; kết quả ghi sau khi chạy. |
+| 5 | 16/12 13:55–15:16 | Xong: failover tự động 32,1 s, primary cũ tự về secondary; xem 7.10. |
 
 Lỗi gặp ở bước 2:
 
@@ -368,6 +368,28 @@ Thứ tự chạy (trên host2, cụm đã tắt, trong `~/sqlserver-ag-scripts`
 `08` đo trên đồng hồ của sql3: vòng lặp ghi qua 10.20.0.20 mỗi 0,5 s, lấy khoảng từ lần ghi cuối vào primary cũ tới lần ghi đầu vào primary mới. `04-failover.sh` chỉ dùng cho AG kiểu NONE; với EXTERNAL failover có kế hoạch dùng `pcs resource move ag_cluster-clone sql2 --promoted`.
 
 Điểm chưa chắc, kiểm khi chạy: SQL Express có nhận endpoint `ROLE = ALL` không (script tự lùi về `WITNESS`); `mssql-server-ha` bản repo 22.04 cài được trên Ubuntu 24.04 cùng Pacemaker của noble không; `pcs host auth` đọc mật khẩu từ stdin không (lùi về `-p`, mật khẩu thoáng qua trong `ps` của sql1).
+
+### 7.10 Kết quả 16/12: bước 5
+
+Cụm tắt 13:37, VM bật 13:55.
+
+| Việc | Giờ | Kết quả |
+|---|---|---|
+| Tạo sql3 (`01-net-vm.sh sql3`, `02-install-sql.sh sql3`) | 13:57–14:05 | Express 16.0.4335.5, `hadr = 1`; lần dừng dịch vụ đầu vẫn treo, script tự SIGKILL |
+| 5a `06-ag-external.sh` | 14:24:17–14:25:14 | Primary lúc đó là sql2 (từ 10/12). `ag1` xoá và tạo lại kiểu `external`, sql1/sql2 `SYNCHRONOUS_COMMIT` + `FAILOVER_MODE EXTERNAL`, sql3 `CONFIGURATION_ONLY`, `REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT = 0`. sql1 SYNCHRONIZED sau khoảng 2 s; 6 dòng đọc được hai bên |
+| 5b `07-pacemaker.sh` | 15:03:16–15:10:52 | Cài gói khoảng 2 phút mỗi node; `pcs cluster setup` + resource khoảng 1 phút. `Promoted: [ sql2 ]`, `Unpromoted: [ sql1 sql3 ]`, `virtualip` Started sql2, host2 ping 10.20.0.20 được, ghi/đọc qua AG đạt |
+| 5c `08-auto-failover-test.sh 60` | 15:13:31–15:15:43 | `virsh destroy sql2` (primary) 15:13:46. Client ghi qua 10.20.0.20 mỗi 0,5 s từ sql3: lần ghi cuối vào sql2 rồi 12 lần lỗi kết nối, lần ghi đầu vào sql1 sau **32,1 s** (Pacemaker tự promote sql1, IP ảo chuyển theo). Bật lại sql2 15:14:31: tự vào cluster, về **SECONDARY SYNCHRONIZED sau 66 s**, không split-brain (khác 10/12). Dữ liệu đủ: 53 dòng hai bên. 15:16:03 tắt 3 VM và `sql-net` |
+
+So với bước 4: failover tay mất 0,9–4 s nhưng cần người chạy lệnh và có split-brain khi máy chết bật lại; Pacemaker mất 32 s nhưng không cần người, máy cũ tự hạ vai. Phần lớn 32 s là thời gian Corosync/Pacemaker kết luận node mất (token timeout, bầu lại DC) và agent kiểm sequence number trước khi promote; mỗi lần thử lỗi tốn 2,6 s (login timeout 2 s) nên sai số khoảng 2,6 s. Việc sau: xem log Pacemaker trên sql1 để tách thời gian từng phần, thử giảm `token` của Corosync.
+
+Khác thiết kế 7.9:
+
+- SQL Express từ chối `ROLE = ALL` ("not supported on this edition"); endpoint sql3 là `ROLE = WITNESS`, vẫn đủ cho replica configuration-only.
+- `mssql-server-ha` (repo 22.04) phụ thuộc gói `resource-agents`, Ubuntu 24.04 đã tách thành `resource-agents-base`/`-extra` và bỏ tên cũ. Script tạo gói rỗng `resource-agents` (1:4.13.0-0lab1) phụ thuộc `resource-agents-base`. Agent `ocf:mssql:ag` chạy được với Pacemaker 2.1.6 của noble.
+- `pcs host auth` đọc mật khẩu từ stdin được, không cần `-p`.
+- pcs báo cảnh báo cú pháp `promotable notify=true` sắp đổi (cần `meta` sau `promotable`); chưa ảnh hưởng.
+
+Lỗi script trong ngày (đã sửa): `virsh ... | grep -q` dưới `pipefail` báo sai; `scp` từ Windows làm file mới mất quyền chạy (chạy `chmod +x *.sh` sau khi chép); `cluster_type_desc` trả chữ thường; `apt-cache show` trả 0 cho gói không có phiên bản.
 
 ## 7. Kết quả 09/12/2026
 
