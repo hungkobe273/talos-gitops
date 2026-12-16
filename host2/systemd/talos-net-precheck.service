@@ -1,0 +1,15 @@
+# 16/12: kiem Internet / captive portal luc boot, canh bao som (xem host2/bin/talos-net-precheck.sh).
+# Chay bang root de try-restart cac unit tunnel. Khong chan unit nao khac (khong co Before=).
+[Unit]
+Description=Check Internet / captive portal at boot (warn before w3 and cluster depend on it)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/talos-net-precheck.sh
+TimeoutStartSec=5700
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

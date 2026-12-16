@@ -329,6 +329,48 @@ oos_reconcile() {
   done
 }
 
+# --- Taint out-of-service cho w3 (16/12) ---------------------------------------------------
+# Su co 15/12: host2 chua qua captive portal toi 09:28 -> tunnel toi w3 khong noi, w3 NotReady, 24 pod cu cua 14/12
+# ket Terminating tren w3 nen keycloak-0, prometheus-0, alertmanager-0, argocd-application-controller-0 khong chay.
+# host2 khong hoi duoc GCP (virsh khong ap dung, khong co gcloud) nen dung bang chung khac:
+# talos-cluster-stop.sh ghi W3_STAMP khi Talos API w3 da im sau lenh tat. Neu lease kubelet w3 (kube-node-lease)
+# gia han lan cuoi TRUOC dau do thi tu luc tat may kubelet chua noi duoc voi API lan nao -> sau reboot khong co
+# container nao (Talos khong luu pod, kubelet can API de lay danh sach pod) -> xoa cuong buc pod la an toan.
+# Lease moi hon dau (w3 tung song lai roi moi mat) -> KHONG tu gan: co the w3 van chay pod nhung mat mang
+# (chia doi), 2 ban StatefulSet cung ghi -> chi bao, nguoi quyet. Lich GCP tu tat 17:15 khong co dau -> cung khong gan.
+#   w3_oos_decide lease stamp ready tainted -> in apply | remove | keep (ham thuan, de thu bang tay)
+W3_NODE="${WATCHDOG_W3_NODE:-w3}"
+W3_STAMP="${WATCHDOG_W3_STAMP:-/home/ngochung/talos-kvm/.w3-stopped-at}"
+w3_oos_decide() {
+  local lease=$1 stamp=$2 ready=$3 tainted=$4
+  if [[ -n $tainted ]]; then
+    # kubelet w3 da gia han lease sau dau (dang song) hoac Ready -> go ngay de pod quay ve
+    if [[ $ready == True ]] || (( lease > stamp )); then echo remove; else echo keep; fi
+    return
+  fi
+  [[ $ready != True && $stamp -gt 0 && $lease -gt 0 ]] && (( lease < stamp )) && { echo apply; return; }
+  echo keep
+}
+w3_oos_reconcile() {
+  local mode=$1 stamp=0 lease_s lease ready tainted act
+  [[ -r $W3_STAMP ]] && stamp=$(tr -cd '0-9' < "$W3_STAMP")
+  lease_s=$(kk -n kube-node-lease get lease "$W3_NODE" -o jsonpath='{.spec.renewTime}' 2>/dev/null) || return 0
+  lease=$(date -d "$lease_s" +%s 2>/dev/null || echo 0)
+  ready=$(kk get node "$W3_NODE" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null) || return 0
+  tainted=$(kk get node "$W3_NODE" -o jsonpath="{.spec.taints[?(@.key==\"$OOS_TAINT\")].effect}" 2>/dev/null) || return 0
+  act=$(w3_oos_decide "$lease" "${stamp:-0}" "$ready" "$tainted")
+  [[ $act == apply && $mode != apply ]] && return 0
+  [[ $act == keep ]] && return 0
+  if [[ $DRY_RUN == 1 ]]; then log "DRY_RUN: w3 out-of-service $act (lease $lease_s, dau $stamp, Ready=$ready)"; return 0; fi
+  if [[ $act == remove ]]; then
+    kk taint nodes "$W3_NODE" "$OOS_TAINT-" >/dev/null \
+      && notify "DA GO taint out-of-service khoi w3: kubelet w3 song lai (Ready=$ready). descheduler-w3 (:55) dua pod uu tien w3 ve"
+  else
+    kk taint nodes "$W3_NODE" "$OOS_TAINT=nodeshutdown:NoExecute" --overwrite >/dev/null \
+      && notify "GAN taint out-of-service len w3: Ready=$ready, lease kubelet cuoi $lease_s truoc luc tat w3 ($(date -d "@$stamp" '+%H:%M %d/%m')). Pod Terminating tren w3 bi xoa, StatefulSet chay lai o w1/w2. Kiem Internet/portal host2 va kubespan-wstunnel"
+  fi
+}
+
 # 04/12: tat cum de lai pod Succeeded cua ReplicaSet (traefik 03/12; argocd-server, applicationset,
 # argo-rollouts, longhorn-global-manager 04/12). Deployment da tao pod moi, pod cu khong bao gio chay lai,
 # chi lam nhieu "kubectl get pods" va cau tra loi cua Hermes. Xoa sau boot grace (kubelet da cap nhat phase).
@@ -388,6 +430,7 @@ mkdir -p "$STATE/kube-cache"
 
 # Go taint truoc moi dieu kien bo qua (boot grace, pause): VM da chay lai thi node phai nhan pod binh thuong.
 oos_reconcile remove || true
+w3_oos_reconcile remove || true
 # Cung chay truoc boot grace/pause: chi annotate, khong hai, giup cold start va luc Vault restart.
 eso_kick || true
 
@@ -434,6 +477,7 @@ if run_check api chk_api; then
   run_check nodes chk_nodes || true
   run_check w3_tunnel chk_w3_tunnel || true
   oos_reconcile apply || true
+  w3_oos_reconcile apply || true
   stale_rs_pods || true
   run_check paused chk_paused || true
   run_check prometheus chk_prometheus || true

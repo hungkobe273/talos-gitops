@@ -120,9 +120,18 @@ wait_off() {  # vm... : cho toi khi shut off, toi da 200 s
 # argo-rollouts, Prometheus...) mat API va crashloop (kube-state-metrics 378 restart trong 14 ngay).
 # Bat lai trong ngay (vd tat cum giua gio roi bat lai): tu laptop  gcloud compute instances start w3 --zone asia-southeast1-b
 if [[ $(date +%H%M) < 1715 ]] && timeout 20 talosctl -e 10.10.10.11 -n 10.148.0.4 version --short >/dev/null 2>&1; then
-  timeout 30 talosctl -e 10.10.10.11 -n 10.148.0.4 shutdown --force --wait=false >/dev/null 2>&1 \
-    && say "da gui lenh tat w3 (GCP); bat lai trong ngay: gcloud compute instances start w3 --zone asia-southeast1-b" \
-    || say "CANH BAO: khong tat duoc w3, w3 se chay toi lich 17:15 (T2/T4 10:40)"
+  if timeout 30 talosctl -e 10.10.10.11 -n 10.148.0.4 shutdown --force --wait=false >/dev/null 2>&1; then
+    say "da gui lenh tat w3 (GCP); bat lai trong ngay: gcloud compute instances start w3 --zone asia-southeast1-b"
+    # 16/12: dau "w3 da tat han" cho watchdog (w3_oos_reconcile). Chi ghi khi Talos API w3 da im (toi 90s):
+    # sang hom sau, lease kubelet w3 cu hon dau nay = w3 chua chay pod nao tu luc tat -> gan out-of-service an toan.
+    for _ in $(seq 18); do
+      timeout 8 talosctl -e 10.10.10.11 -n 10.148.0.4 version --short >/dev/null 2>&1 || {
+        date +%s > "$HOME/talos-kvm/.w3-stopped-at"; say "w3 da im, ghi dau .w3-stopped-at"; break; }
+      sleep 5
+    done
+  else
+    say "CANH BAO: khong tat duoc w3, w3 se chay toi lich 17:15 (T2/T4 10:40)"
+  fi
 else
   say "w3 khong tra loi hoac da qua 17:15, bo qua"
 fi

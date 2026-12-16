@@ -4,6 +4,14 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 16/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| Khởi động lạnh 16/12: host2 boot 08:44, Internet có sẵn (generate_204 trả 204). 08:56 cả 4 node Ready (w3 qua wstunnel jenkins-1), không pod Pending, không pod kẹt `Terminating` ngoài pod descheduler vừa evict. keycloak-0, alertmanager-0, prometheus-0 (w3), argocd-application-controller-0 (w3) Running. MySQL: mysql-0 primary (`read_only=0`), mysql-1 replica (`read_only=1`), IO/SQL Yes, trễ 0. Sentinel: master đổi sang redis-0 (15/12 là redis-1), ckquorum OK 3. Prometheus đã nạp `WorkerMemoryRequestsHigh` (inactive) và record `node:memory_requests:ratio` (w1 0,78, w2 0,80, w3 0,47). image-scan 15/12 09:45 Complete, `critical_images=0`. descheduler-w3 08:55 evict 5 pod (chạm giới hạn 5/lần), còn 10 pod ưu tiên w3 nằm on-prem, chờ 09:55 và 10:55. Chưa kiểm: đăng nhập Keycloak và Headlamp bằng trình duyệt (Hưng), image-scan 16/12 09:45 | Việc 1 (còn dở từ 15/12) | – |
+| Thêm `host2/bin/talos-net-precheck.sh` và `talos-net-precheck.service` (root, oneshot, không chặn unit khác): lúc boot thử `http://connectivitycheck.gstatic.com/generate_204` mỗi 15 s tới 90 phút; 204 = OK, 30x/200 = PORTAL, còn lại NONE; ghi journal và `/run/talos-net/state`; `/etc/profile.d/talos-net-warning.sh` in cảnh báo khi ssh vào host2. Có mạng sau khi bị chặn thì `try-restart` kubespan-wstunnel, gcp-tunnel-jenkins, gcp-tunnel-gitlab (không chờ backoff). Không chặn VM vì cụm on-prem không cần Internet để lên, còn w3 do lịch GCP bật, host2 không giữ được. Đã thử probe trên host2 (204); nhánh PORTAL chưa thử được (cần portal hết hạn) | Việc 2a, sự cố 15/12 | xem commit |
+| Watchdog thêm `w3_oos_reconcile`: gắn taint `node.kubernetes.io/out-of-service=nodeshutdown:NoExecute` lên w3 khi w3 không Ready VÀ lease kubelet w3 (`kube-node-lease/w3`) gia hạn lần cuối trước dấu `~/talos-kvm/.w3-stopped-at`; gỡ khi w3 Ready hoặc lease mới hơn dấu. `talos-cluster-stop.sh` ghi dấu sau lệnh tắt w3, khi Talos API w3 đã im (tối đa 90 s). Lý do chọn: host2 không hỏi được trạng thái VM GCP; lease cũ hơn lúc tắt nghĩa là từ khi tắt kubelet chưa nói được với API lần nào, mà Talos không giữ pod qua reboot, nên trên w3 không container nào chạy, xoá cưỡng bức an toàn. Không chọn "NotReady quá N phút thì force-delete": không phân biệt được w3 chết với w3 chỉ mất mạng (pod vẫn chạy, StatefulSet có 2 bản cùng ghi). Trường hợp đó (lease mới hơn dấu, hoặc lịch GCP tự tắt 17:15 không có dấu) chỉ báo, người quyết. Thử bảng quyết định 8 tình huống (hàm thuần `w3_oos_decide`) đúng; đọc lease thật trên cụm được. Dấu đầu tiên có ở lần tắt cụm 16/12 | Việc 2b, sự cố 15/12 | xem commit |
+
 ## 15/12/2026
 
 | Thay đổi | Lý do | Commit |
