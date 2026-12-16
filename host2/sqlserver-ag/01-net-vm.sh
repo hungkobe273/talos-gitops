@@ -23,7 +23,8 @@ XML
   virsh net-define "$xml"; rm -f "$xml"
   virsh net-autostart "$NET_NAME" --disable
 fi
-virsh net-info "$NET_NAME" | grep -q 'Active:.*yes' || virsh net-start "$NET_NAME"
+# 16/12: no "virsh ... | grep -q" under pipefail (grep exits early, virsh gets SIGPIPE, test fails).
+[[ $(virsh net-info "$NET_NAME") == *Active:*yes* ]] || virsh net-start "$NET_NAME"
 
 if ! sudo test -f "$BASE_IMG"; then
   log "download Ubuntu 24.04 cloud image"
