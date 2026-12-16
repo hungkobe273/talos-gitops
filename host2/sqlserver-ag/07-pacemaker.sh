@@ -16,8 +16,17 @@ for vm in "${VMS[@]}"; do
     cat <<'REMOTE'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
-ra=resource-agents-base; apt-cache show "$ra" >/dev/null 2>&1 || ra=resource-agents
-pk=(pacemaker corosync pcs "$ra" mssql-server-ha)
+# 16/12: mssql-server-ha (jammy build) depends on "resource-agents", which noble split into
+# resource-agents-base/-extra and no longer ships. Install a local empty package with that name
+# that depends on resource-agents-base (where IPaddr2 lives).
+if ! dpkg -s resource-agents >/dev/null 2>&1 && ! apt-cache show resource-agents >/dev/null 2>&1; then
+  d=$(mktemp -d); mkdir -p "$d/pkg/DEBIAN"
+  printf 'Package: resource-agents\nVersion: 1:4.13.0-0lab1\nArchitecture: all\nMaintainer: lab <root@localhost>\nDepends: resource-agents-base\nDescription: lab shim for mssql-server-ha on noble\n' > "$d/pkg/DEBIAN/control"
+  dpkg-deb -b "$d/pkg" "$d/resource-agents-shim.deb" >/dev/null
+  sudo apt-get install -y -q "$d/resource-agents-shim.deb"
+  rm -rf "$d"
+fi
+pk=(pacemaker corosync pcs resource-agents-base mssql-server-ha)
 dpkg -s "${pk[@]}" >/dev/null 2>&1 || { sudo apt-get update -q; sudo apt-get install -y -q "${pk[@]}"; }
 test -f /usr/lib/ocf/resource.d/mssql/ag && test -f /usr/lib/ocf/resource.d/heartbeat/IPaddr2
 printf 'hacluster:%s\n' "$HAPW" | sudo chpasswd
