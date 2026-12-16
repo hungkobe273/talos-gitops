@@ -32,7 +32,8 @@ SEC=$([[ $P == sql1 ]] && echo sql2 || echo sql1)
 log "current primary $P, secondary $SEC"
 
 ctype=$(run_sql "$P" /dev/stdin <<<"SET NOCOUNT ON; SELECT cluster_type_desc FROM sys.availability_groups WHERE name='ag1';" | tr -d '\r' | tail -1)
-if [[ $ctype != EXTERNAL ]]; then
+# 16/12: cluster_type_desc comes back lowercase ('none', 'external').
+if [[ ${ctype^^} != EXTERNAL ]]; then
   log "drop ag1 ($ctype) on $SEC then $P; labdb stays online on $P"
   run_sql "$SEC" "$S/40-drop-ag.sql"
   run_sql "$P"   "$S/40-drop-ag.sql"
