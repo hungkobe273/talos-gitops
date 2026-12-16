@@ -19,7 +19,8 @@ export DEBIAN_FRONTEND=noninteractive
 # 16/12: mssql-server-ha (jammy build) depends on "resource-agents", which noble split into
 # resource-agents-base/-extra and no longer ships. Install a local empty package with that name
 # that depends on resource-agents-base (where IPaddr2 lives).
-if ! dpkg -s resource-agents >/dev/null 2>&1 && ! apt-cache show resource-agents >/dev/null 2>&1; then
+# (apt-cache show exits 0 for a name with no versions, so check the candidate instead)
+if ! dpkg -s resource-agents >/dev/null 2>&1 && [[ $(apt-cache policy resource-agents) != *"Candidate: 1:"* ]]; then
   d=$(mktemp -d); mkdir -p "$d/pkg/DEBIAN"
   printf 'Package: resource-agents\nVersion: 1:4.13.0-0lab1\nArchitecture: all\nMaintainer: lab <root@localhost>\nDepends: resource-agents-base\nDescription: lab shim for mssql-server-ha on noble\n' > "$d/pkg/DEBIAN/control"
   dpkg-deb -b "$d/pkg" "$d/resource-agents-shim.deb" >/dev/null
