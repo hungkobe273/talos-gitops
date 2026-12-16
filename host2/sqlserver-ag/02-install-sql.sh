@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Step 2 (CHANGE, run on host2): install SQL Server 2022 Developer + mssql-tools18 on both VMs,
+# Step 2 (CHANGE, run on host2): install SQL Server 2022 (Developer on sql1/sql2, Express on sql3) + mssql-tools18,
 # enable HADR, set memory limit. Run one VM at a time (single HDD).
 source "$(dirname "$0")/env.sh"
 load_secrets
@@ -7,7 +7,7 @@ load_secrets
 for vm in "${@:-${VMS[@]}}"; do
   log "install on $vm"
   {
-    printf 'export SA_PASSWORD=%q MEMLIMIT=%q\n' "$SA_PASSWORD" "$SQL_MEM_LIMIT_MB"
+    printf 'export SA_PASSWORD=%q MEMLIMIT=%q PID=%q\n' "$SA_PASSWORD" "${SQL_MEM[$vm]}" "${SQL_PID[$vm]}"
     cat <<'REMOTE'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -35,7 +35,7 @@ if ! dpkg -s mssql-tools18 >/dev/null 2>&1; then
   sudo ACCEPT_EULA=Y apt-get install -y -q mssql-tools18 unixodbc-dev
 fi
 if ! sudo test -f /var/opt/mssql/data/master.mdf; then
-  sudo MSSQL_SA_PASSWORD="$SA_PASSWORD" MSSQL_PID=Developer ACCEPT_EULA=Y /opt/mssql/bin/mssql-conf -n setup
+  sudo MSSQL_SA_PASSWORD="$SA_PASSWORD" MSSQL_PID="$PID" ACCEPT_EULA=Y /opt/mssql/bin/mssql-conf -n setup
 fi
 sudo /opt/mssql/bin/mssql-conf set hadr.hadrenabled 1
 sudo /opt/mssql/bin/mssql-conf set memory.memorylimitmb "$MEMLIMIT"

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Step 1 (CHANGE, run on host2 as ngochung): create sql-net and VMs sql1, sql2.
+# Step 1 (CHANGE, run on host2 as ngochung): create sql-net and VMs sql1, sql2 (sql3 for step 5).
+#   ./01-net-vm.sh [vm...]   default: all VMs in env.sh
 # Only run while the Talos cluster is stopped (RAM). Idempotent: skips what exists.
 source "$(dirname "$0")/env.sh"
 
@@ -35,7 +36,8 @@ pubkeys=$(cat "$HOST_KEY.pub" ~/.ssh/authorized_keys | grep -E '^(ssh|ecdsa)-' |
 osinfo=ubuntu24.04
 virt-install --osinfo list 2>/dev/null | grep -qx 'ubuntu24.04' || osinfo=ubuntu22.04
 
-for vm in "${VMS[@]}"; do
+targets=("${@:-${VMS[@]}}")
+for vm in "${targets[@]}"; do
   if virsh dominfo "$vm" >/dev/null 2>&1; then log "$vm exists, skip"; continue; fi
   ip=${VM_IP[$vm]}
   disk=$POOL_DIR/$vm.qcow2
@@ -61,6 +63,7 @@ write_files:
       127.0.0.1 localhost
       ${VM_IP[sql1]} sql1
       ${VM_IP[sql2]} sql2
+      ${VM_IP[sql3]} sql3
 timezone: Asia/Ho_Chi_Minh
 package_update: false
 UD
@@ -74,7 +77,7 @@ ethernets:
     nameservers: {addresses: [$GATEWAY]}
 NC
   log "virt-install $vm ($ip)"
-  virt-install --name "$vm" --memory "$RAM_MB" --vcpus "$VCPUS" \
+  virt-install --name "$vm" --memory "${VM_RAM[$vm]}" --vcpus "$VCPUS" \
     --osinfo "$osinfo" --import --disk "path=$disk,format=qcow2,bus=virtio" \
     --network "network=$NET_NAME,model=virtio" --graphics none \
     --cloud-init "user-data=$ud,network-config=$nc" \
@@ -83,7 +86,7 @@ NC
   virsh autostart "$vm" --disable >/dev/null
 done
 
-for vm in "${VMS[@]}"; do
+for vm in "${targets[@]}"; do
   log "wait ssh $vm"
   for _ in $(seq 60); do vssh "$vm" true 2>/dev/null && break; sleep 5; done
   vssh "$vm" 'hostname; cloud-init status --wait >/dev/null; ip -4 -br a | grep -v lo'

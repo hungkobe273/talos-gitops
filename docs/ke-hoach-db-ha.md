@@ -287,7 +287,7 @@ Chạy sau khi tắt cụm (10:27). Script: `host2/sqlserver-ag/` (README có c�
 | 2 | 10:30–10:57 | Xong. SQL Server 2022 Developer 16.0.4335.5 + mssql-tools18 trên cả hai, `IsHadrEnabled = 1`, `memorylimitmb 1536`. Hai lỗi, đã sửa trong script (xem dưới). |
 | 3 | 10/12 13:22 | Xong, xem 7.8. |
 | 4 | 10/12 13:34–14:51 | Xong, kể cả primary chết và split-brain, xem 7.8. |
-| 5 | ngày khác | Pacemaker. |
+| 5 | 16/12 chiều | Thiết kế và script ở 7.9; kết quả ghi sau khi chạy. |
 
 Lỗi gặp ở bước 2:
 
@@ -329,6 +329,45 @@ Còn lại (bước 5, ngày khác): Pacemaker + `mssql-server-ha`, AG `CLUSTER_
 | Quorum device `corosync-qnetd` chạy trên host2 | dưới 100 MiB, không cần VM | chỉ giải quorum Pacemaker, AG vẫn 2 replica |
 
 Khi cụm tắt host2 còn khả dụng khoảng 14,6 GiB (đo 10/12 10:48), nên cả hai cách đều vừa; khi cụm chạy thì không chạy được VM SQL nào (mục 7.1).
+
+### 7.9 Bước 5: Pacemaker, thiết kế 16/12
+
+Viết sáng 16/12 khi cụm còn chạy (không bật VM); chạy chiều sau khi cụm tắt.
+
+| Việc | Chọn | Lý do |
+|---|---|---|
+| Trọng tài | VM `sql3` 10.20.0.13, SQL Server 2022 **Express**, replica `CONFIGURATION_ONLY`, 2 vCPU, 2304 MiB, `memorylimitmb` 1024 | Microsoft khuyên cho AG 2 replica đồng bộ. Giữ bản cấu hình AG (sequence number) nên replica chết bật lại không tự nhận PRIMARY; đồng thời là node Pacemaker thứ ba cho quorum. Không chọn 2048 MiB vì SQL Server từ chối chạy dưới khoảng 2000 MB, VM 2048 MiB báo thiếu |
+| RAM | 2560 + 2560 + 2304 = 7424 MiB | Cụm tắt còn khoảng 14,6 GiB; cụm chạy thì không bật (7.1) |
+| AG | Xoá `ag1` (NONE), tạo lại `CLUSTER_TYPE = EXTERNAL`, `FAILOVER_MODE = EXTERNAL`, sql1 + sql2 `SYNCHRONOUS_COMMIT`, sql3 `CONFIGURATION_ONLY` | Kiểu cluster không đổi được bằng ALTER. `labdb` giữ nguyên ở primary hiện tại; bản RESTORING ở secondary bị xoá để seeding tự động làm lại |
+| Cluster | Pacemaker + Corosync + pcs trên 3 node, tên `sqlag`, bật tự chạy khi VM khởi động | Primary cũ bật lại tự vào cluster, agent đưa về SECONDARY |
+| Resource | `ag_cluster` (`ocf:mssql:ag`, gói `mssql-server-ha`) promotable, `failure-timeout=60s`; `virtualip` (`ocf:heartbeat:IPaddr2` 10.20.0.20/24) colocation với vai Promoted, order promote rồi start | Listener là IP ảo đi theo primary; AG kiểu EXTERNAL không có listener do SQL Server quản |
+| Đăng nhập cho agent | Login `pacemakerLogin` (VIEW SERVER STATE; ALTER, CONTROL, VIEW DEFINITION trên `ag1`), mật khẩu trong `/var/opt/mssql/secrets/passwd` (root, 400) trên mỗi VM và `secrets.env` trên host2 | Không vào repo |
+| Fencing | `stonith-enabled=false` | Xem dưới |
+
+Fencing: lab không có STONITH thật. `fence_virsh` cần VM SSH vào host2 với quyền chạy `virsh`; `fence_xvm` cần thêm `fence_virtd` trên host2 nghe trên `virbr-sql`. Cả hai cho VM SQL quyền tắt mọi VM trên host2, kể cả `cp1`, `w1`, `w2` của cụm, và thêm một dịch vụ trên host2 (một HDD, không được restart libvirtd). Hôm nay chọn tắt STONITH.
+
+Rủi ro khi tắt STONITH, chấp nhận vì là lab:
+
+- Node bị treo (không phải tắt hẳn) mà vẫn giữ IP 10.20.0.20: Pacemaker coi là đã chết và bật IP ở node mới, có thể trùng IP trong lúc ngắn. Node mất quorum (một mình với 2 node kia) sẽ tự dừng resource (`no-quorum-policy=stop` mặc định), nên chỉ xảy ra khi node treo hẳn.
+- Ghi dữ liệu sai chỗ được chặn ở tầng AG: primary mới chỉ được đưa lên khi đủ đa số replica giữ sequence number mới nhất (sql3 là một phiếu), primary cũ quay lại ở RESOLVING tới khi agent hạ thành SECONDARY. Khác bước 4 (NONE) là không còn split-brain do máy chết bật lại.
+- Microsoft không hỗ trợ cấu hình production không có fencing. Nếu làm thật: `fence_xvm` với khoá riêng và host riêng cho VM SQL, hoặc fencing qua IPMI của máy vật lý.
+
+Thứ tự chạy (trên host2, cụm đã tắt, trong `~/sqlserver-ag-scripts`):
+
+| Lệnh | Việc | Ước tính |
+|---|---|---|
+| thêm `PACEMAKER_PASSWORD`, `HACLUSTER_PASSWORD` vào `~/sqlserver-ag/secrets.env` | mật khẩu mới, file vẫn 600 | 2 phút |
+| `virsh net-start sql-net; virsh start sql1; virsh start sql2` | bật lab cũ | 2 phút |
+| `./01-net-vm.sh sql3` | tạo VM sql3 | 3 phút |
+| `./02-install-sql.sh sql3` | SQL Server Express, HADR, `memorylimitmb` 1024 | 15–25 phút (HDD) |
+| `./06-ag-external.sh` | cert + endpoint sql3, login agent, xoá và tạo lại `ag1` EXTERNAL, chờ SYNCHRONIZED | 5 phút |
+| `./07-pacemaker.sh` | cài gói 3 node, `pcs cluster setup`, resource, constraint | 15–20 phút |
+| `./08-auto-failover-test.sh` | `virsh destroy` primary, đo listener gián đoạn, bật lại máy cũ, kiểm nó về SECONDARY | 5 phút |
+| `./stop.sh` | `pcs cluster stop --all` rồi tắt 3 VM | 2 phút |
+
+`08` đo trên đồng hồ của sql3: vòng lặp ghi qua 10.20.0.20 mỗi 0,5 s, lấy khoảng từ lần ghi cuối vào primary cũ tới lần ghi đầu vào primary mới. `04-failover.sh` chỉ dùng cho AG kiểu NONE; với EXTERNAL failover có kế hoạch dùng `pcs resource move ag_cluster-clone sql2 --promoted`.
+
+Điểm chưa chắc, kiểm khi chạy: SQL Express có nhận endpoint `ROLE = ALL` không (script tự lùi về `WITNESS`); `mssql-server-ha` bản repo 22.04 cài được trên Ubuntu 24.04 cùng Pacemaker của noble không; `pcs host auth` đọc mật khẩu từ stdin không (lùi về `-p`, mật khẩu thoáng qua trong `ps` của sql1).
 
 ## 7. Kết quả 09/12/2026
 
