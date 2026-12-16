@@ -4,6 +4,8 @@ Cập nhật: 29/10/2026 (thêm Jenkins, GitLab, SonarQube; tài khoản chỉ x
 
 Không ghi mật khẩu hay token vào repo này. Mật khẩu tài khoản dự phòng chỉ lưu trên host2, ngoài Git.
 
+**Giờ cụm chạy (từ 16/12):** T2–T6, bật khi Hưng bật host2 buổi sáng (khoảng 08:30–09:00), **tự tắt 16:50** (báo trước qua Telegram và `wall` lúc 16:35). Ngoài giờ đó các link không vào được. Cần giữ cụm chạy quá 16:50 trong ngày: nhờ Hưng tạo file hoãn (`touch ~/talos-kvm/.skip-autostop` trên host2, chỉ có hiệu lực trong ngày).
+
 ## 1. Chuẩn bị máy (một lần)
 
 Từ 16/10 các giao diện mở thẳng từ LAN qua HAProxy :443 trên kvm-host2 (IP LAN của host2, hỏi người quản trị lab; repo này public nên không ghi IP). HAProxy chỉ nhận một số IP trong LAN; máy mới cần nhờ Hưng thêm IP vào danh sách.

@@ -1,0 +1,12 @@
+# 16/12: bao truoc 15 phut khi cum tu tat 16:50.
+[Unit]
+Description=Notice before talos-kvm auto stop (16:35 Mon-Fri)
+
+[Timer]
+OnCalendar=Mon..Fri 16:35:00
+AccuracySec=30s
+Persistent=false
+Unit=talos-cluster-autostop@notice.service
+
+[Install]
+WantedBy=timers.target

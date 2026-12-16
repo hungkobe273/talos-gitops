@@ -1,0 +1,19 @@
+# 16/12: tat cum dung gio (xem host2/bin/talos-cluster-autostop.sh). %i = notice | stop.
+# TG_CHAT_ID: luc cai lay tu talos-watchdog.service tren host2 (repo public, khong ghi).
+# Khong NoNewPrivileges: stop script goi sudo -n (backup, nhu khi Hung chay tay).
+[Unit]
+Description=talos-kvm auto stop (%i)
+Wants=network-online.target
+After=network-online.target libvirtd.service
+
+[Service]
+Type=oneshot
+User=ngochung
+Group=ngochung
+ExecStart=/home/ngochung/bin/talos-cluster-autostop.sh %i
+Environment=KUBECONFIG=/home/ngochung/talos-kvm/kubeconfig
+Environment=TALOSCONFIG=/home/ngochung/talos-kvm/talosconfig
+Environment=TG_CHAT_ID=<chat-id, xem may host2>
+Environment=PATH=/home/ngochung/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+LoadCredential=telegram-bot-token:/etc/talos-etcd-backup/telegram-bot-token
+TimeoutStartSec=45min
