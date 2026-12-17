@@ -53,7 +53,7 @@ Sơ đồ: mục 1.2.
 
 - Node chạy Talos Linux, không có SSH, quản trị bằng API `talosctl`.
 - Dịch vụ truy cập qua HAProxy :443 trên host2 rồi vào Traefik. Tên miền `*.talos.internal`, chứng chỉ do CA nội bộ (cert-manager) cấp. Laptop cần thêm tên vào file hosts ([truy-cap.md](truy-cap.md)).
-- Host2 ra Internet qua captive portal của văn phòng. Host2 bị tắt cuối ngày (khoảng 17:00; từ 16/11 T2/T4 cũng làm cả ngày); bật/tắt cụm theo runbook; từ 16/12 cụm tự tắt 16:50 T2–T6 (`talos-cluster-autostop`, báo trước 16:35, hoãn trong ngày bằng `~/talos-kvm/.skip-autostop`).
+- Host2 ra Internet qua captive portal của văn phòng. Host2 bị tắt cuối ngày (khoảng 17:00; từ 16/11 T2/T4 cũng làm cả ngày); bật/tắt cụm theo runbook; từ 16/12 cụm tự tắt 16:50 T2–T6 (`talos-cluster-autostop`, báo trước 16:35, hoãn trong ngày bằng `~/talos-kvm/.skip-autostop`). Chốt 17/12: 16:50 là giờ tắt cố định mọi ngày T2–T6, kể cả T3/T5 Hưng về 15:30, vì anh Thắng dùng chung cụm; tắt sớm hơn giờ này phải báo trước anh Thắng.
 
 ## 3. Luồng đưa code lên production
 

@@ -4,6 +4,13 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 17/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| Chốt giờ tắt cụm cố định: 16:50 mọi ngày T2–T6 (báo 16:35), kể cả T3/T5 Hưng về 15:30, vì anh Thắng dùng chung; timer `talos-cluster-autostop` giữ nguyên, ghi vào `docs/kien-truc.md`. Tắt sớm hơn phải báo trước anh Thắng | Việc 2 | xem commit |
+| Khởi động lạnh đầu tiên với script 16/12: host2 boot 08:39. `talos-net-precheck` ghi `/run/talos-net/state` = OK (thử 204), 08:41 khởi động lại gcp-tunnel-jenkins/gitlab. 08:47 cả 4 node Ready (w3 qua tunnel). Dấu `.w3-stopped-at` 13:35:41 16/12 có; w3 Ready trước khi watchdog chạy (watchdog bỏ qua 15 phút đầu) nên `w3_oos_reconcile` không gắn/gỡ taint nào, đúng thiết kế; nhánh gắn taint chưa gặp thật (lần tắt 16/12 cụm tắt cùng w3). Watchdog 08:55 bị systemd kill sau 2m30s (TimeoutStart) vì HDD nghẽn I/O lúc boot (PSI io full 41–46%); 09:00 chạy đủ, mọi mục OK trừ `psi_io`; ESO lỗi `InvalidProviderConfig` do Vault unseal muộn (08:53), watchdog annotate, 09:02 store Valid, 0 ExternalSecret lỗi. Pod: chỉ `Terminating` ngắn do descheduler-w3 08:55 evict, pod kube-state-metrics `Error` cũ 22h. MySQL: mysql-0 `read_only=0`, mysql-1 `read_only=1`, IO/SQL Yes, trễ 0. Sentinel: master redis-0, ckquorum OK 3. Prometheus: record `node:memory_requests:ratio` health ok, `WorkerMemoryRequestsHigh` pending lúc 08:52 (w1 0,99, w2 0,97, w3 0,25) vì khoảng 2,9 GiB pod ưu tiên w3 rơi xuống on-prem lúc bật, chờ descheduler-w3 dời dần | Việc 1 | – |
+
 ## 16/12/2026
 
 | Thay đổi | Lý do | Commit |
