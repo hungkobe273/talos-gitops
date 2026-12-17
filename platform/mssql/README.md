@@ -1,6 +1,6 @@
 # SQL Server 2022 Developer trên w3 (1 instance, không HA)
 
-Trạng thái 09/12/2026: **manifest đã viết, chưa apply**, không có Application Argo CD (push không tự triển khai).
+Trạng thái 17/12/2026: **đã đăng ký Argo CD** (`argocd-apps/mssql.yaml`, không tự sync, Hưng sync tay). Mục "Apply" bước 2 không dùng nữa.
 Mục đích: cho thấy SQL Server chạy được trên Kubernetes của lab. Không phải HA: AG cần ít nhất 2 instance
 và failover tự động trên K8s cần phần mềm thương mại (xem `docs/ly-thuyet-db-ha.md` mục 3).
 
