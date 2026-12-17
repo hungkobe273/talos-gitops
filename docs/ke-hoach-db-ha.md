@@ -391,6 +391,16 @@ Khác thiết kế 7.9:
 
 Lỗi script trong ngày (đã sửa): `virsh ... | grep -q` dưới `pipefail` báo sai; `scp` từ Windows làm file mới mất quyền chạy (chạy `chmod +x *.sh` sau khi chép); `cluster_type_desc` trả chữ thường; `apt-cache show` trả 0 cho gói không có phiên bản.
 
+### 7.11 SQL Server 1 instance trên K8s qua Argo CD (17/12)
+
+Không HA, chỉ để cho thấy SQL Server chạy được trên Kubernetes của lab (AG có failover tự động trên K8s cần phần mềm thương mại, mục 3). Manifest `platform/mssql`, Application `argocd-apps/mssql.yaml` (không tự sync).
+
+- Đặt cố định w3 (request 2 GiB, limit 2,5 GiB, `MSSQL_MEMORY_LIMIT_MB=1792`); w1, w2 không đủ RAM. PVC 4Gi `local-path-retain` trên đĩa w3 (Longhorn không chạy trên w3). Mật khẩu `sa` ở Vault `kv/mssql/mssql`, ExternalSecret `mssql-auth`, repo không chứa mật khẩu. Service ClusterIP `mssql.mssql:1433`, không mở ra ngoài.
+- 09:10 tạo mật khẩu Vault; 09:11 root app tạo Application (khoảng 1 phút sau push), Hưng sync tay 09:11:28. w3 tải image 626 MB nén trong 42 s, pod Running và Ready khoảng 90 s sau sync; Argo CD Synced/Healthy.
+- 09:13 sqlcmd: `SQL Server 2022 (RTM-CU27) 16.0.4295.3`, tạo `labdb`, bảng `t`, ghi 1 dòng qua Service `mssql.mssql.svc,1433` đạt.
+- RAM: pod dùng 579 MiB lúc rỗng. `node:memory_requests:ratio` 09:13: w3 0,68 (đã gồm 2 GiB của mssql), w1 0,70, w2 0,97 (pod ưu tiên w3 chưa được descheduler dời về, không liên quan mssql).
+- Hạn chế: w3 tắt ngoài giờ thì pod kẹt tới khi w3 lên; mất VM w3 là mất dữ liệu (chỉ dữ liệu thử). Image Ubuntu có thể làm image-scan báo CVE.
+
 ## 7. Kết quả 09/12/2026
 
 | Mục | Kết quả |
