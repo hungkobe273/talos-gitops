@@ -68,6 +68,16 @@ ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n mssql exec mssql-0 -- sh -c
 Thử pod tạo lại giữ dữ liệu: `kubectl -n mssql delete pod mssql-0`, chờ Ready, chạy lại `SELECT COUNT(*) FROM labdb.dbo.t`
 (đo thời gian khởi động lại, kể cả recovery).
 
+## Kết nối từ laptop (SSMS)
+
+Đường ống tạm, chỉ nghe ở localhost hai đầu, đóng cửa sổ là mất (`-t` để kubectl trên host2 tắt theo):
+
+```powershell
+ssh -t -L 14331:127.0.0.1:14331 kvm-host2 'kubectl -n mssql port-forward pod/mssql-0 14331:1433 --address 127.0.0.1'
+```
+
+SSMS: Server name `tcp:127.0.0.1,14331` (không dùng `localhost`), SQL Server Authentication `sa`, tick Trust server certificate.
+
 ## Gỡ
 
 ```bash
