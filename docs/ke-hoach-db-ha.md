@@ -399,6 +399,7 @@ Không HA, chỉ để cho thấy SQL Server chạy được trên Kubernetes c�
 - 09:10 tạo mật khẩu Vault; 09:11 root app tạo Application (khoảng 1 phút sau push), Hưng sync tay 09:11:28. w3 tải image 626 MB nén trong 42 s, pod Running và Ready khoảng 90 s sau sync; Argo CD Synced/Healthy.
 - 09:13 sqlcmd: `SQL Server 2022 (RTM-CU27) 16.0.4295.3`, tạo `labdb`, bảng `t`, ghi 1 dòng qua Service `mssql.mssql.svc,1433` đạt.
 - RAM: pod dùng 579 MiB lúc rỗng. `node:memory_requests:ratio` 09:13: w3 0,68 (đã gồm 2 GiB của mssql), w1 0,70, w2 0,97 (pod ưu tiên w3 chưa được descheduler dời về, không liên quan mssql).
+- 13:26 thử xoá pod `mssql-0` (xoá êm, ân hạn 60 s): pod cũ tắt hết 62 s, pod mới tạo 13:27:47 trên w3 với cùng PVC, container chạy sau 2 s, `labdb` lên 13:28:09 (roll forward 94 giao dịch, 0 rollback), Ready 13:28:19 (readinessProbe chu kỳ 20 s). Tổng 94 s, thời gian khởi động thật khoảng 30 s. `SELECT COUNT(*) FROM labdb.dbo.t` = 1, dữ liệu còn nguyên.
 - Hạn chế: w3 tắt ngoài giờ thì pod kẹt tới khi w3 lên; mất VM w3 là mất dữ liệu (chỉ dữ liệu thử). Image Ubuntu có thể làm image-scan báo CVE.
 
 ## 7. Kết quả 09/12/2026
