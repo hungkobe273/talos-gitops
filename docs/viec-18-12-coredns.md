@@ -73,7 +73,7 @@ Sau đó: đăng nhập Argo CD qua Keycloak bằng trình duyệt (Hưng). Ch�
 ## Đường lùi
 
 ```bash
-ssh kvm-host2 'date +%T; kubectl -n kube-system apply --server-side --force-conflicts -f ~/talos-kvm/coredns-cm.bak-20261218.yaml && sleep 40 && kubectl -n kube-system logs -l k8s-app=kube-dns --since=1m | grep -i reload | tail -3'
+ssh kvm-host2 'date +%T; grep -v resourceVersion ~/talos-kvm/coredns-cm.bak-20261218.yaml | kubectl -n kube-system apply --server-side --force-conflicts -f - && sleep 40 && kubectl -n kube-system logs -l k8s-app=kube-dns --since=1m | grep -i reload | tail -3'
 ```
 
 Nếu đã gỡ hostAliases: `git revert` commit gỡ, sync lại, `helm upgrade argocd` lại.
