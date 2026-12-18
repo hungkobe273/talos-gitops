@@ -4,6 +4,12 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 18/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| `bao-cao.md`: dòng thời gian 14–18/12, 2 sự cố (14/12 hostAliases Keycloak, 15/12 captive portal), mục 11 tổng kết DB HA (MySQL GTID, Redis Sentinel, SQL Server AG trên VM, SQL Server trên K8s; số liệu từ `ke-hoach-db-ha.md`) | Báo cáo tuần | xem commit |
+
 ## 17/12/2026
 
 | Thay đổi | Lý do | Commit |
