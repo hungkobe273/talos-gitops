@@ -12,7 +12,9 @@ Bối cảnh: từ 14/12 năm thành phần chạy trên w3 (argocd, headlamp, 3
 
 Phạm vi: chỉ ảnh hưởng pod (CoreDNS). Node (kube-apiserver OIDC) vẫn phân giải qua host DNS như cũ. Pod on-prem (Grafana) cũng chuyển sang đi traefik qua ClusterIP thay vì HAProxy: cùng traefik, cùng SNI và chứng chỉ, đã thử từ keycloak-0 ngày 14/12.
 
-Điều kiện trước khi rewrite cả wildcard: mọi host `*.talos.internal` mà pod gọi phải do traefik phục vụ (Ingress/IngressRoute). Nếu có tên nào HAProxy chuyển đi nơi khác thì chỉ rewrite `keycloak.talos.internal` (đúng phạm vi hostAliases hiện tại).
+Đọc cụm 18/12 09:17: cả 13 tên `*.talos.internal` là Ingress của traefik (argocd, demo, demo-preview, gitlab, jenkins, sonarqube, headlamp, keycloak, grafana, alertmanager, prometheus, logs, vault), HAProxy host2 chỉ chuyển tới NodePort traefik 30443/30080. Vậy rewrite wildcard đi đúng chỗ như HAProxy. CoreDNS `v1.14.7` (có `answer auto`), Corefile có `reload`, ConfigMap do `talos` quản (server-side apply). Corefile gốc: `talos/coredns/Corefile.talos-default`; bản mới: `talos/coredns/Corefile` (chỉ thêm 1 dòng `rewrite`).
+
+Đo trước khi đổi (`getent hosts keycloak.talos.internal`): mssql-0 (w3), mysql-0, mysql-1 đều ra IP LAN của HAProxy, chưa phải ClusterIP traefik.
 
 ## Dòng thêm vào Corefile
 
@@ -44,7 +46,13 @@ ssh -o BatchMode=yes kvm-host2 'date +%T; kubectl -n kube-system get cm coredns 
 ssh kvm-host2 'date +%T; kubectl -n kube-system get cm coredns -o yaml > ~/talos-kvm/coredns-cm.bak-20261218.yaml && wc -l ~/talos-kvm/coredns-cm.bak-20261218.yaml'
 ```
 
-2. Áp Corefile mới (file `talos/coredns/Corefile` trong repo, chép lên host2 trước):
+2. Chép Corefile từ repo lên host2 (từ laptop, trong thư mục repo):
+
+```bash
+scp talos/coredns/Corefile kvm-host2:talos-kvm/Corefile.20261218
+```
+
+3. Áp Corefile mới:
 
 ```bash
 ssh kvm-host2 'date +%T; kubectl -n kube-system create cm coredns --from-file=Corefile=$HOME/talos-kvm/Corefile.20261218 --dry-run=client -o yaml | kubectl -n kube-system apply --server-side --force-conflicts -f - && sleep 40 && kubectl -n kube-system logs -l k8s-app=kube-dns --since=1m | grep -iE "reload|error" | tail'
@@ -54,7 +62,7 @@ Chờ khoảng 30 s (plugin `reload`) rồi xem log có `Reloading complete`, kh
 
 ## Kiểm
 
-Từ pod tạm trên w1 và trên w3 (pod tạm cần toleration `cloud=gcp` cho w3, image phải qua Kyverno: dùng image đã ký đang có trong cụm có `nslookup`/`wget`, chọn khi đọc cụm):
+Từ pod sẵn có, không có hostAliases: mssql-0 (w3), mysql-0 và mysql-1 (on-prem), bằng `getent hosts` (không cần pod tạm, không đụng Kyverno):
 
 - `nslookup keycloak.talos.internal` trả ClusterIP traefik;
 - HTTPS tới `https://keycloak.talos.internal/realms/talos/.well-known/openid-configuration` trả 200 (CA nội bộ);

@@ -10,6 +10,7 @@ Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đâ
 |---|---|---|
 | `bao-cao.md`: dòng thời gian 14–18/12, 2 sự cố (14/12 hostAliases Keycloak, 15/12 captive portal), mục 11 tổng kết DB HA (MySQL GTID, Redis Sentinel, SQL Server AG trên VM, SQL Server trên K8s; số liệu từ `ke-hoach-db-ha.md`) | Báo cáo tuần | xem commit |
 | `docs/viec-18-12-coredns.md`: chuẩn bị thay `hostAliases` bằng 1 dòng `rewrite` trong CoreDNS (sửa ConfigMap Talos tạo, Corefile lưu repo, áp lại sau `upgrade-k8s`), lệnh kiểm từ w1/w3, đường lùi, tin báo anh Thắng. Chưa áp: sáng 18/12 host2 chưa lên (ssh timeout) | Việc 3 | xem commit |
+| Đọc cụm cho CoreDNS 09:17: 13 tên `*.talos.internal` đều là Ingress traefik, HAProxy chỉ chuyển tới NodePort traefik nên chọn rewrite wildcard; CoreDNS v1.14.7, Corefile có `reload`. Thêm `talos/coredns/Corefile.talos-default` (bản Talos tạo) và `talos/coredns/Corefile` (thêm 1 dòng `rewrite`). Đo trước: mssql-0 (w3), mysql-0, mysql-1 phân giải keycloak ra IP LAN HAProxy. Chưa áp | Việc 3 | xem commit |
 
 ## 17/12/2026
 
