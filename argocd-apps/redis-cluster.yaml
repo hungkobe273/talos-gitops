@@ -1,0 +1,18 @@
+# Redis Cluster lab (ke-hoach-db-ha.md muc 2, B6), 21/12. Sync tay (khong automated): bai thuc hanh ngan,
+# xong thi xoa file nay + prune. Pod chi chay tren w3 (xem statefulset.yaml).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: redis-cluster
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:hungkobe273/talos-gitops.git
+    targetRevision: main
+    path: platform/redis-cluster
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: redis-cluster

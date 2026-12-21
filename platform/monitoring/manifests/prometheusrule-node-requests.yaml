@@ -31,3 +31,16 @@ spec:
           annotations:
             summary: "{{ $labels.node }}: memory request {{ $value | humanizePercentage }} allocatable"
             description: "Tong memory request cua pod tren worker vuot 90% trong 15 phut; pod moi (vd Grafana sau khoi dong lanh) co the Pending. Xem pod uu tien w3 con nam on-prem (descheduler-w3 :55) hoac giam request."
+    # 21/12: node bi cordon qua 1 gio. Ly do: 18/12 w3 bi cordon 15:56 khi tat tay (graceful node shutdown),
+    # sang 21/12 van SchedulingDisabled toi khi kubelet w3 khoi dong lai va tu go. Cordon tay ma quen uncordon
+    # se lam pod uu tien w3 don ve w1/w2 (RAM request da 80-89%).
+    - name: node-cordon
+      rules:
+        - alert: NodeCordonedTooLong
+          expr: max by (node) (kube_node_spec_unschedulable) == 1
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.node }} bi cordon (unschedulable) qua 1 gio"
+            description: "Node khong nhan pod moi qua 1 gio. Neu khong con bao tri: kubectl uncordon {{ $labels.node }}. Tat tay host/VM cung de lai cordon toi lan kubelet khoi dong."

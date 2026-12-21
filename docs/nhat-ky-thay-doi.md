@@ -4,6 +4,16 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 21/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| Redis Cluster: dồn 6 pod (3 master + 3 replica) lên w3 (`nodeSelector` w3 + toleration `cloud=gcp`, bỏ toleration control-plane và topologySpread), PVC `local-path-retain` (chạy được trên w3). Lý do: request RAM 08:55 w1 0,886, w2 0,808, w3 0,657; thêm 288 MiB lên w3 (allocatable 7,27 GiB) thành khoảng 0,70. Đăng ký `argocd-apps/redis-cluster.yaml` (sync tay). Đổi lại: 1 node nên chỉ thử được mất pod, không thử mất node | Việc 2 | xem commit |
+| Thêm alert `NodeCordonedTooLong` (`kube_node_spec_unschedulable == 1` trong 1 giờ) vào `prometheusrule-node-requests.yaml` | Biết sớm node bị cordon | xem commit |
+| **w3 bị cordon từ 18/12** (taint `unschedulable` 15:56 18/12, event `Shutdown manager detected shutdown event`): đó là graceful node shutdown của kubelet khi tắt w3 tay chiều 18/12; host2 cũng tắt tay 16:02 (`shutdown -h +1 'tat host2 tay 18/12'`, journal boot -1 kết thúc 16:03:25). Sáng 21/12 w3 khởi động muộn (event `Starting` 08:45), kubelet tự gỡ cordon, 08:46 w3 `Ready` chỉ còn taint `cloud=gcp`. Không cần `uncordon`. Nếu lần sau còn: `kubectl uncordon w3` | Sự kiện lạ, đã tự hết | – |
+| **Autostop 18/12 16:50 không chạy** vì host2 đã tắt tay 16:03 (không phải lỗi timer). Timer 21/12: notice 16:35, stop 16:50 | Kiểm autostop | – |
+| Kiểm sáng 08:46–08:53: 4 node Ready; pod cũ 2d16h hết dần, 08:53 chỉ còn 2 pod kube-state-metrics `Error` cũ và local-path-provisioner 0/1 (đang khởi động). MySQL mysql-1 IO/SQL Yes, trễ 0. Sentinel ckquorum OK 3. mssql-0 1/1 Running. vault-0 Ready. keycloak-0 2/2. CoreDNS còn rewrite `talos.internal` | Việc 1 | – |
+
 ## 18/12/2026
 
 | Thay đổi | Lý do | Commit |

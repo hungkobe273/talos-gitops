@@ -1,6 +1,7 @@
-# Bài thực hành ngắn: 6 pod (3 master + 3 replica), mỗi node w1, w2, cp1 hai pod (topologySpread,
-# toleration control-plane). Không lên w3 (không toleration cloud=gcp). Vai trò master/replica do
-# `redis-cli --cluster create` chia, xem README. Thực hành xong thì gỡ.
+# Bai thuc hanh ngan: 6 pod (3 master + 3 replica), 21/12 don ca 6 pod len w3 (nodeSelector + toleration
+# cloud=gcp): w1 88.6%, w2 80.8% memory request, w3 65.7% (+288 MiB -> ~70%). local-path-retain chay duoc tren w3
+# (mssql, prometheus da dung). Mot node = khong chiu duoc mat node, chi thu failover khi mat pod.
+# Vai tro master/replica do `redis-cli --cluster create` chia, xem README. Thuc hanh xong thi go.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -28,19 +29,13 @@ spec:
         runAsGroup: 999
         seccompProfile:
           type: RuntimeDefault
+      nodeSelector:
+        kubernetes.io/hostname: w3
       tolerations:
-        - key: node-role.kubernetes.io/control-plane
-          operator: Exists
+        - key: cloud
+          operator: Equal
+          value: gcp
           effect: NoSchedule
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: DoNotSchedule
-          labelSelector:
-            matchLabels:
-              app: redis-cluster
-          # Chỉ tính node pod được phép lên (bỏ w3 bị taint) để chia đều 2-2-2.
-          nodeTaintsPolicy: Honor
       initContainers:
         - name: config
           image: docker.io/library/redis:8.12.2-alpine

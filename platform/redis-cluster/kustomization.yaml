@@ -1,4 +1,4 @@
-# CHƯA đăng ký Application Argo CD; apply tay theo README.md, thực hành xong gỡ.
+# 21/12: dang ky Argo CD qua argocd-apps/redis-cluster.yaml (sync tay); thuc hanh xong go.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
