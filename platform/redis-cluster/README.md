@@ -1,6 +1,6 @@
 # Redis Cluster 3 master + 3 replica (bài thực hành ngắn)
 
-Trạng thái 09/12/2026: **manifest đã viết, chưa apply**, không có Application Argo CD. Kế hoạch:
+Trạng thái 21/12/2026: **đang chạy trên w3** qua Application Argo CD `redis-cluster` (sync tay); kết quả thử ở `docs/ke-hoach-db-ha.md` mục 7.12. Phần dưới (đặt pod lên w1, w2, cp1) là thiết kế 09/12, đã thay bằng 6 pod trên w3. Kế hoạch:
 `docs/ke-hoach-db-ha.md` mục 2, bước B6. Chạy xong thì gỡ. Không chạy cùng lúc với MySQL khi w1 còn ít RAM.
 
 Đã kiểm: `kubectl kustomize` + `kubeconform -strict`: 5/5 hợp lệ. Chưa chạy thử image trên laptop.
