@@ -207,7 +207,7 @@ Mỗi bước kết thúc bằng: ghi nhật ký, cập nhật `kien-truc.md`/`b
 | B3 | Gỡ Redis Sentinel (hoặc giữ nếu đã nâng RAM w1). **MySQL**: Vault `kv/db/mysql`, ExternalSecret, StatefulSet 2 pod, clone + replication, Service, client ghi thử | 1 ngày | Xoá Application `mysql`, xoá PV và thư mục; dữ liệu chỉ là dữ liệu thử |
 | B4 | Test M1–M4, thử bán đồng bộ, ghi bảng RTO/RPO | 1 buổi | Nếu hỏng replication: xoá PVC replica, để init container clone lại |
 | B5 | Exporter, alert MySQL; thêm bước dump vào gói backup 16:45; diễn tập khôi phục | 1 buổi | Bỏ bước dump khỏi script (bản sao `.bak`), revert commit rule |
-| B6 | **Redis Cluster** tạm: 6 pod, Job tạo cluster, test C1–C2, rồi gỡ | 1 buổi | Xoá Application `redis-cluster`, PV |
+| B6 | **Redis Cluster** tạm: 6 pod, Job tạo cluster, test C1–C2, rồi gỡ (21/12: xong C1 trên w3, C2 bỏ vì 1 node, xem 7.12) | 1 buổi | Xoá Application `redis-cluster`, PV |
 | B7 | SQL Server AG trên laptop (Docker, 2 container Developer, `CLUSTER_TYPE = NONE`), ghi lại các bước và giới hạn; tìm hiểu DH2i DxOperator ở mức tài liệu | 1 buổi, ngoài cụm | Xoá container |
 | B8 | Báo cáo anh: bảng so sánh, số đo failover, đề xuất có giữ lâu dài không (cần nâng RAM w1 hay không) | 1 giờ | – |
 
@@ -402,6 +402,26 @@ Không HA, chỉ để cho thấy SQL Server chạy được trên Kubernetes c�
 - 13:26 thử xoá pod `mssql-0` (xoá êm, ân hạn 60 s): pod cũ tắt hết 62 s, pod mới tạo 13:27:47 trên w3 với cùng PVC, container chạy sau 2 s, `labdb` lên 13:28:09 (roll forward 94 giao dịch, 0 rollback), Ready 13:28:19 (readinessProbe chu kỳ 20 s). Tổng 94 s, thời gian khởi động thật khoảng 30 s. `SELECT COUNT(*) FROM labdb.dbo.t` = 1, dữ liệu còn nguyên.
 - 14:19 kết nối từ laptop bằng SSMS 20.2.1 qua đường ống tạm, không mở Service ra ngoài: `ssh -t -L 14331:127.0.0.1:14331 kvm-host2 'kubectl -n mssql port-forward pod/mssql-0 14331:1433 --address 127.0.0.1'`, SSMS Server name `tcp:127.0.0.1,14331`, login `sa`, Trust server certificate. Ghi `localhost,14331` thì SSMS hết giờ (đường ống vẫn trả lời TDS sau 151 ms), ghi rõ `tcp:127.0.0.1` thì vào được. 14:21 từ SSMS đọc dòng id 1 (ts 02:13:23 UTC, tức 09:13 VN, còn qua lần tạo lại pod), INSERT thêm một dòng, `COUNT(*)` = 2. Không có `-t` thì đóng cửa sổ xong `kubectl port-forward` vẫn sót trên host2 giữ cổng.
 - Hạn chế: w3 tắt ngoài giờ thì pod kẹt tới khi w3 lên; mất VM w3 là mất dữ liệu (chỉ dữ liệu thử). Image Ubuntu có thể làm image-scan báo CVE.
+
+### 7.12 Redis Cluster 3 master + 3 replica trên K8s (B6, 21/12)
+
+**Quy mô và chỗ đặt.** Giữ 3 master + 3 replica: không có replica thì giết master chỉ làm mất 1/3 slot, không có failover để đo. Request RAM 08:55: w1 0,886, w2 0,808, w3 0,657, nên dồn cả 6 pod lên w3 (`nodeSelector` + toleration `cloud=gcp`, PVC `local-path-retain`), thêm 288 MiB, w3 lên khoảng 0,70. Giới hạn: một node là một miền lỗi, chỉ thử được mất pod hoặc master treo, không thử mất node (C2 bỏ). Application Argo CD `redis-cluster` sync tay (host2 không có `argocd` CLI, sync trên UI).
+
+**Sửa khi dựng.**
+- Redis 8.12.2 không khởi động (`FATAL CONFIG FILE ERROR`) nếu cluster bus 16379 không có TLS: thêm `cluster-bus-port-protected-mode no` (lab; production dùng `tls-cluster yes`).
+- Đổi ConfigMap phải xoá pod hoặc `rollout restart` vì init container mới chép lại redis.conf.
+
+**Kết quả** (`redis-cli --cluster create ... --cluster-replicas 1`: master pod 0, 1, 2; replica 4, 5, 3; `cluster_state:ok`, 16384 slot). Ghi key `c` (slot 7365, master redis-cluster-1) mỗi 0,5 s bằng `redis-cli -c`:
+
+| Thử | Cách | Gián đoạn ghi | Failover |
+|---|---|---|---|
+| C1a xoá pod master | `kubectl delete pod redis-cluster-1` | khoảng 7 s (02:18:16–02:18:23 UTC: DNS không phân giải, refused, `CLUSTERDOWN`) | **Không**: pod tạo lại cùng PVC (`nodes.conf`) trong khoảng 5 s, trước khi hết `cluster-node-timeout` 5 s và bầu chọn, vẫn là master |
+| C1b đóng băng tiến trình | `kubectl debug --target=redis` + `kill -STOP` | 0 | Không tác dụng: redis-server là PID 1, kernel bỏ qua SIGSTOP gửi tới init từ cùng pid namespace |
+| C1c master treo | `enable-debug-command local`, `redis-cli debug sleep 25` trên redis-cluster-1 | khoảng **9 s** (OK cuối 03:18:19, lỗi timeout rồi `CLUSTERDOWN`, OK lại 03:18:28) | **Có**: redis-cluster-5 lên master, redis-cluster-1 tỉnh lại thành replica |
+
+`rollout restart` lần lượt 6 pod (đổi IP hết): cụm tự nhập lại, `cluster_state:ok`, vai trò giữ nguyên (nhờ `cluster-announce-ip` và `nodes.conf` trên PVC).
+
+**Nhận xét.** Trên K8s, mất pod kiểu êm được xử lý bằng tạo lại pod (khoảng 7 s), nhanh hơn ngưỡng failover; failover của Redis Cluster dùng cho master treo hoặc mất node (khoảng 9 s, gần Sentinel 7 s). Khác Sentinel: dữ liệu chia 3 phần theo slot, client phải hiểu `MOVED` (`-c`), key nhiều phần phải chung hash tag (`{user1}:x`).
 
 ## 7. Kết quả 09/12/2026
 
