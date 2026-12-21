@@ -12,6 +12,9 @@ data:
     cluster-enabled yes
     cluster-config-file /data/nodes.conf
     cluster-node-timeout 5000
+    # Redis 8.12 tu choi khoi dong neu cluster bus (16379) khong TLS. Lab: bus chi trong pod network, flannel
+    # khong ep NetworkPolicy; chap nhan khong xac thuc bus (21/12). Production: tls-cluster yes.
+    cluster-bus-port-protected-mode no
     # Báo tên DNS cho client (MOVED trả hostname), IP pod vẫn dùng cho bus nội bộ.
     cluster-preferred-endpoint-type hostname
     maxmemory 32mb
