@@ -19,7 +19,7 @@ ingress: "Lối vào" {
 
 gitops: "Triển khai" {
   class: nentang
-  argocd: "Argo CD v3.6.1\n23 app, self-heal" {icon: ${cncf}/argo/icon/color/argo-icon-color.svg}
+  argocd: "Argo CD v3.6.2\n29 app, self-heal" {icon: ${cncf}/argo/icon/color/argo-icon-color.svg}
   rollouts: "Argo Rollouts\nblue-green + phân tích" {icon: ${cncf}/argo/icon/color/argo-icon-color.svg}
   sealed: "Sealed Secrets\ngiải mã secret trong Git"
 }
@@ -69,7 +69,7 @@ mon: "Giám sát" {
 logs: "Log tập trung" {
   class: giamsat
   otel: "OpenTelemetry Collector\nDaemonSet 4 node, đọc /var/log/pods" {icon: ${si}/opentelemetry}
-  vlogs: "VictoriaLogs\nlưu 7 ngày, trên w3"
+  vlogs: "VictoriaLogs\nlưu 7 ngày, trên w2"
   otel -> vlogs: "OTLP" {class: luong}
 }
 

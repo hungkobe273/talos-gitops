@@ -1,6 +1,6 @@
 # Báo cáo tổng hợp cụm talos-kvm
 
-Người thực hiện: Phạm Ngọc Hưng (cùng Phúc). Cập nhật: 18/12/2026 (bản trước: 14/12).
+Người thực hiện: Phạm Ngọc Hưng (cùng Phúc). Cập nhật: 22/12/2026 (bản trước: 18/12).
 
 Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch vụ đang chạy. Chi tiết từng thay đổi theo ngày ở [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md); sơ đồ ở [kien-truc.md](kien-truc.md); cách vào các giao diện ở [truy-cap.md](truy-cap.md).
 
@@ -9,10 +9,10 @@ Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch v�
 - **Cụm Kubernetes** chạy Talos Linux v1.14.7, Kubernetes v1.37.2:
   - on-prem: 1 control plane (cp1) và 2 worker (w1, w2), là các VM KVM trên kvm-host2;
   - cloud: worker w3 trên Google Cloud, nối vào cụm bằng KubeSpan (WireGuard).
-- **27 ứng dụng** do Argo CD quản lý từ repo này (GitOps), tất cả Synced/Healthy lúc 13:14 ngày 01/12. 13 giao diện web dưới tên miền `*.talos.internal`, đăng nhập chung qua Keycloak.
+- **29 ứng dụng** do Argo CD quản lý từ repo này (GitOps; đếm trong Git 22/12, lần kiểm đủ trạng thái gần nhất ghi lại là 01/12: 27 app, tất cả Synced/Healthy). 13 giao diện web dưới tên miền `*.talos.internal`, đăng nhập chung qua Keycloak.
 - **CI/CD:** Jenkins trên Google Cloud quét bảo mật, build, ký image, rồi sửa tag trong repo. Argo CD triển khai blue-green có smoke test, phân tích tỉ lệ lỗi và quét ZAP.
 - **Bảo mật:**
-  - Kyverno chỉ cho chạy image có chữ ký của Jenkins; quét image đang chạy hằng ngày, hiện **0 image có CVE CRITICAL**;
+  - Kyverno chỉ cho chạy image có chữ ký của Jenkins; quét image đang chạy hằng ngày: 22/12 **0 image có CVE CRITICAL** ngoài danh sách bỏ qua có hạn (mục 5);
   - secret ở Vault (tự unseal bằng GCP KMS) và Sealed Secrets, không có secret dạng rõ trong Git.
 - **Vận hành:**
   - bật/tắt cụm theo giờ làm bằng script có kiểm tra;
@@ -44,12 +44,12 @@ Dựng và vận hành một cụm Kubernetes theo cách làm của môi trườ
 | gitlab-1 | Git nội bộ trên Google Cloud | VM | GitLab (SSO qua SAML) |
 
 - Mạng: VM on-prem dùng mạng NAT `10.10.10.0/24` trên host2. Truy cập từ LAN qua HAProxy trên host2, chứng chỉ do CA nội bộ `talos-internal-ca` cấp.
-- Phần mềm nền: Talos **v1.14.7** (27/11), Kubernetes **v1.37.2** (16/11), Flannel v0.28.11, KubePrism, VIP Layer 2, Longhorn 1.13.0.
+- Phần mềm nền: Talos **v1.14.7** (27/11), Kubernetes **v1.37.2** (16/11), Flannel v0.28.11, KubePrism, VIP Layer 2, Longhorn 1.13.1 (22/12).
 - Google Cloud qua Terraform (`infra/gcp`, state ở bucket GCS): VM w3, jenkins-1, gitlab-1; firewall; IP tĩnh; khoá KMS của Vault; 3 bucket (Velero, backup ngoài máy, Terraform state); lịch tắt bật VM; Cloud SQL thử cho Keycloak. Credit Free Trial hết 22/01/2027.
 
 ## 3. Dịch vụ đã triển khai
 
-**Ứng dụng do Argo CD quản lý** (27 app, nguồn là thư mục `argocd-apps/` và `platform/` của repo này):
+**Ứng dụng do Argo CD quản lý** (29 app, nguồn là thư mục `argocd-apps/` và `platform/` của repo này):
 
 | Nhóm | Dịch vụ | Phiên bản | Chức năng | Chạy ở |
 |---|---|---|---|---|
@@ -57,15 +57,15 @@ Dựng và vận hành một cụm Kubernetes theo cách làm của môi trườ
 | | Argo Rollouts | v1.10.1 | Blue-green cho demo-app: bản preview, smoke test, phân tích tỉ lệ lỗi, quét ZAP rồi mới chuyển traffic | w3 |
 | Ứng dụng mẫu | demo-app | build từ repo `talos-demo-app` | Ứng dụng Go đi qua toàn bộ pipeline; có PDB, 2 bản | on-prem |
 | Mạng, chứng chỉ | Traefik | v3.7.18 | Ingress cho 13 giao diện web | on-prem |
-| | cert-manager (+ issuers) | v1.21.3 | Cấp chứng chỉ từ CA nội bộ | on-prem |
-| Đăng nhập | Keycloak | 26.8.2 (image tự build) | SSO: OIDC, SAML; nhóm `talos-admins`, `talos-viewers`; DB trên Supabase | on-prem |
-| | oauth2-proxy | v7.15.6 | Chắn đăng nhập cho Prometheus, Alertmanager, VictoriaLogs | on-prem |
+| | cert-manager (+ issuers) | v1.21.3 | Cấp chứng chỉ từ CA nội bộ | w3 (ưu tiên) |
+| Đăng nhập | Keycloak | 26.8.2 (image tự build) | SSO: OIDC, SAML; nhóm `talos-admins`, `talos-viewers`; DB trên Supabase | w3 (ưu tiên) |
+| | oauth2-proxy | v7.15.6 | Chắn đăng nhập cho Prometheus, Alertmanager, VictoriaLogs | w3 (ưu tiên) |
 | Secret | Vault | 2.2.2 | Kho secret ứng dụng (KV v2), tự unseal bằng GCP KMS, audit log, dữ liệu trên Longhorn | on-prem |
-| | External Secrets | v2.14.0 | Đưa secret từ Vault vào pod | on-prem |
+| | External Secrets | v2.14.0 | Đưa secret từ Vault vào pod | w3 (ưu tiên) |
 | | Sealed Secrets | | Secret hạ tầng trong Git ở dạng mã hoá | w3 |
 | Chính sách | Kyverno | v1.19.2 | Chỉ nhận image demo-app ký bằng khoá Jenkins; 2 bản | on-prem |
 | | admission-policies | | ValidatingAdmissionPolicy: bắt buộc khai báo request RAM | |
-| Lưu trữ | Longhorn | v1.13.0 | Volume 2 bản sao trên w1, w2 (Vault, Grafana) | on-prem |
+| Lưu trữ | Longhorn | v1.13.1 | Volume 2 bản sao trên w1, w2 (Vault, Grafana) | on-prem |
 | | local-path | | Volume trên đĩa một node (Prometheus, VictoriaLogs) | |
 | | snapshot-crds | v8.6.0 | CRD VolumeSnapshot cho CSI của Longhorn (30/11, bỏ log lỗi lặp) | |
 | Giám sát | kube-prometheus-stack (app `monitoring`) | Prometheus v3.15.0, Alertmanager v0.34.1, operator v0.94.1 | Metric, cảnh báo về Telegram, Grafana (dữ liệu trên Longhorn) | Prometheus trên w3, Grafana on-prem |
@@ -75,9 +75,12 @@ Dựng và vận hành một cụm Kubernetes theo cách làm của môi trườ
 | Vận hành | Velero | v1.18.4 | Backup object Kubernetes hằng ngày lên GCS | w3 |
 | | descheduler, descheduler-w3 | v0.37.0 | Rải lại pod theo topology; đưa pod ưu tiên w3 về lại w3 | |
 | | image-scan | Trivy | CronJob 09:45 T2–T6 quét mọi image đang chạy, báo CVE CRITICAL | w3 |
-| | Headlamp | v0.45.0 | Giao diện xem cụm, SSO | on-prem |
+| | Headlamp | v0.45.0 | Giao diện xem cụm, SSO | w3 (ưu tiên) |
 | | gcp-tools | | Proxy từ cụm tới Jenkins, GitLab, SonarQube trên Google Cloud | on-prem |
 | | hermes | | ServiceAccount chỉ đọc cho trợ lý AI | |
+| Database lab (sync tay) | mysql | 8.4.13 | Primary-replica GTID, 2 pod (mục 11) | w1, w2 |
+| | redis | 8.12.2 | 1 master, 1 replica, 3 sentinel | w1, w2, sentinel thứ ba ở cp1 |
+| | mssql | SQL Server 2022 | 1 pod, không HA | w3 |
 
 **Giao diện web** (từ LAN, qua HAProxy): `argocd`, `grafana`, `prometheus`, `alertmanager`, `logs`, `keycloak`, `vault`, `headlamp`, `demo`, `demo-preview`, `jenkins`, `gitlab`, `sonarqube` (đều `.talos.internal`).
 
@@ -115,7 +118,11 @@ push code (talos-demo-app)
 **Chuỗi cung ứng**
 - Kyverno chỉ nhận image ký bằng khoá Jenkins; 2 bản, có PDB.
 - ZAP baseline quét bản preview trước khi chuyển traffic.
-- Quét image đang chạy hằng ngày: 27/11 còn **0 CVE CRITICAL**. Còn bỏ qua có hạn: 2 mục Longhorn (tới 31/12, chờ Longhorn 1.13.1) và 4 mục nginx (tới 11/12). Mục brotli của flannel đã xoá nhờ nâng Talos 1.14.7.
+- Quét image đang chạy hằng ngày: 22/12 10:52 55 image, **0 CVE CRITICAL** ngoài 6 mục bỏ qua có hạn, mỗi mục có lý do trong `platform/image-scan/image-scan.yaml`:
+  - grpc-gateway trong coredns 1.14.7, kube-state-metrics 2.20.0: tới **15/01/2027**, đã có bản vá để nâng;
+  - samba trong image Longhorn (1.13.1 vẫn còn): tới 31/01/2027;
+  - certifi, Go stdlib trong image MySQL: tới 31/01/2027;
+  - libexpat1, uv của Longhorn 1.13.0: bỏ sáng 23/12, khi image 1.13.0 không còn chạy.
 
 **Secret**
 - Secret hạ tầng chỉ ở dạng SealedSecret; mỗi lần backup có mọi khoá giải mã.
@@ -147,13 +154,14 @@ push code (talos-demo-app)
 - Cuối ngày: `~/bin/talos-cluster-stop.sh`
   1. backup nếu chưa có lần thành công trong 30 phút gần nhất, lỗi thì không tắt;
   2. thu Grafana, Vault về 0 để Longhorn tách volume sạch;
-  3. tắt w3, rồi cp1, w1, w2.
+  3. tắt w3, rồi cp1, w1, w2; thêm `--poweroff` thì tắt cả host2.
+- Từ 16/12 cụm tự tắt 16:50 T2–T6 (báo Telegram 16:35), host2 vẫn chạy.
 
 **Backup**
 
 | Hạng mục | Chi tiết | Trạng thái |
 |---|---|---|
-| Nội dung | snapshot etcd, dump DB Keycloak, snapshot Vault, khoá Sealed Secrets, CA nội bộ | Gần nhất OK 30/11 16:45 |
+| Nội dung | snapshot etcd, dump DB Keycloak, snapshot Vault, khoá Sealed Secrets, CA nội bộ | Gần nhất OK 22/12 16:36 |
 | Ngoài máy | gói mã hoá GPG lên Backblaze B2 và GCS | OK |
 | Object Kubernetes | Velero 09:30 T2–T6 lên GCS, giữ 30 ngày | Diễn tập khôi phục toàn cụm lên GCP 05/11: RTO khoảng 51–54 phút, RPO 6–7 phút |
 | Khôi phục Vault | snapshot vào Vault mới cùng khoá KMS | Diễn tập 29/10, 10/11: 59 giây |
@@ -202,6 +210,7 @@ push code (talos-demo-app)
 | 07–11/12 | Bớt báo giả lúc khởi động lạnh: `KubeAPIShortOutage` cần 3 lần hỏng/5 phút, KSM liveness nới, `AlertmanagerClusterDown` ân hạn 20 phút sau boot. CVE nginx tunnel-proxy hết (1.31.7); 2 CVE Longhorn gia hạn tới 31/01/2027 (chưa có 1.13.1, không tiến trình nào nạp thư viện lỗi). Hermes: group lên supergroup, tin duyệt trả lời vào tin gốc, chặn yêu cầu trùng bằng script; audit phần LLM (34 lỗi, không còn high), hook chặn đọc `~/.hermes`, `~/.kube`, `.env` và gửi file ra ngoài, approver chỉ nhận file thường nhỏ, bot không đưa lại lệnh bị chặn (thử qua Telegram 09/12); code Hermes khoá khỏi user hermes (root sở hữu, chattr +i); rào mạng ra theo uid hermes bằng nftables (chỉ loopback, API 6443, HTTPS 443). 09/12: MySQL 8.4 primary-replica (GTID, 2 pod w1/w2) chạy trên cụm, promote tay gián đoạn ghi 15 s, RPO 0, mysqldump từ replica vào backup 16:45; Redis Sentinel thử tạm: failover tự động khoảng 7 s, không mất ghi, thiếu quorum thì không failover; Redis Sentinel lần đầu dùng sentinel `emptyDir` (cp1 không tạo được PV local-path). 09/12: xoá VM cp2, cp3 (tắt từ 20/10), giữ ISO Talos cp1 đang gắn. 10/12: MySQL diễn tập khôi phục từ dump (pod tạm, 104 dòng, `gtid_executed` khớp) và primary chết đột ngột (force delete + promote: gián đoạn ghi khoảng 9,2 s, RPO 0, không GTID errant; force delete chưa phải crash thật), replica thử nối lại khoảng 100 phút. Redis Sentinel tách 2 StatefulSet: 2 sentinel trên worker với PVC `local-path-retain`, 1 sentinel trên cp1 `emptyDir`; R1 failover gián đoạn ghi khoảng 7 s không mất ghi, R2 master cũ về replica, R3 còn 1 sentinel thì không failover, R4 xoá cùng lúc 5 pod sau failover: Ready khoảng 43 s, master giữ redis-1, dữ liệu còn (R4b chưa chạy). SQL Server 2022 AG trên 2 VM ngoài cụm (bước 1–4, `ke-hoach-db-ha.md` mục 7.7): AG `ag1` CLUSTER_TYPE=NONE, đồng bộ; failover có kế hoạch đổi vai 2,5–4,0 s, primary chết thì force 0,9 s, ghi lại sau 1,6 s. Bài học: primary cũ bật lại tự lên PRIMARY (split-brain), phải OFFLINE rồi SET ROLE = SECONDARY (lần đầu Msg 41104, sau 40 s được); script sửa thứ tự OFFLINE trước force và chờ SYNCHRONIZED trước khi ghi (Msg 988). Bước 5 (Pacemaker) còn lại. image-scan: 2 CVE của `mysql:8.4.13-oraclelinux9` (certifi trong mysql-shell, Go stdlib trong gosu) ignore theo đường dẫn tới 31/01/2027, pod không nạp các file này. Offsite B2: lỗi HTTP 503 lúc tắt cụm 10/12, script `talos-offsite-b2.sh` thêm thử lại tối đa 5 lần (5xx, 408, 429, lỗi mạng). Thứ Sáu 11/12: không làm |
 | 14–18/12 | Dời thêm tải on-prem lên w3 (cert-manager, external-secrets, headlamp, oauth2-proxy, metrics-server, Keycloak, argocd-server): request RAM w1 98 % xuống 83 %, w2 91 % xuống 71 %, w3 29 % lên 45 % (14/12). Lỗi đăng nhập Argo CD sau khi dời: pod trên w3 không tới được IP LAN của `keycloak.talos.internal`, sửa tạm bằng `hostAliases` trỏ ClusterIP traefik cho 5 thành phần, 18/12 thay bằng một dòng `rewrite` trong CoreDNS cho mọi `*.talos.internal`. descheduler-w3 lịch :45 sang :55. ISO khôi phục cp1 lên `talos-v1.14.7-qga` (khớp bản đang chạy). Cảnh báo `WorkerMemoryRequestsHigh` (>90 % request RAM worker). 16/12: `talos-net-precheck` (phát hiện captive portal lúc boot, khởi động lại tunnel khi có mạng), watchdog `w3_oos_reconcile` (taint out-of-service cho w3 chỉ khi chắc chắn đã tắt); tự tắt cụm 16:35 báo, 16:50 tắt (Telegram); thêm anh Thắng (HAProxy, Keycloak `talos-admins`, GitHub). SQL Server AG bước 5: Pacemaker + replica configuration-only, failover tự động 32,1 s, primary cũ tự về secondary. 17/12: SQL Server 1 instance trên K8s qua Argo CD (w3, PVC `local-path-retain`, mật khẩu ở Vault), xoá pod thử: Ready lại sau 94 s, dữ liệu còn; giờ tắt cố định 16:50 T2–T6 |
 | 21/12 | w3 còn cordon từ lần tắt tay 18/12 (graceful node shutdown), kubelet tự gỡ khi w3 khởi động; thêm alert `NodeCordonedTooLong` (>1 giờ). Redis Cluster 3 master + 3 replica trên w3 (B6): xoá pod master gián đoạn 7 s không failover, master treo (`DEBUG SLEEP`) failover tự động 9 s |
+| 22/12 | Nâng Longhorn 1.13.0 lên 1.13.1 (sửa hai lỗi mất dữ liệu khi dựng lại bản sao), Vault và Grafana không gián đoạn khi đổi engine ([ke-hoach-nang-longhorn-1131.md](ke-hoach-nang-longhorn-1131.md)). image-scan: 21/12 và 09:45 22/12 lỗi vì CVE mới (samba, grpc-gateway), thêm ignore có hạn, quét lại 0 CRITICAL. Hạ request RAM 8 app theo số đo 7 ngày, bớt 1.760 MiB: w1 48 %, w2 64 %, w3 70 %, `KubeMemoryOvercommit` tắt. Khởi động lạnh lần thứ hai gặp captive portal: `talos-net-precheck` báo đúng và tự khởi động lại tunnel |
 
 ## 8. Sự cố đã gặp và cách xử lý
 
@@ -232,17 +241,18 @@ push code (talos-demo-app)
 - **Một control plane:** mất cp1 là mất API; etcd 1 member.
 - **Một máy vật lý:** ổ đĩa đã chạy khoảng 59.500 giờ; backup đã có bản ngoài máy.
 - **Phụ thuộc Internet qua portal công ty:** mất mạng thì Vault không unseal, Keycloak không vào DB, Argo CD không đọc Git.
-- **w3 phụ thuộc đường hầm qua jenkins-1:** jenkins-1 tắt hoặc tunnel rớt là w3 mất kết nối. Prometheus ghim trên w3 nên không có metric khi w3 mất; khi đó pod ưu tiên w3 dồn về w1/w2 (RAM request tới 98 %).
+- **w3 phụ thuộc đường hầm qua jenkins-1:** jenkins-1 tắt hoặc tunnel rớt là w3 mất kết nối. Prometheus ghim trên w3 nên không có metric khi w3 mất; khi đó pod ưu tiên w3 dồn về w1/w2. Sau khi hạ request 22/12, tính theo request thì phần còn lại đủ chỗ nhưng chỉ dư khoảng 100 MiB.
+- **Volume Longhorn chưa có nơi backup riêng:** Vault có snapshot hằng ngày, Grafana chỉ có 2 bản sao trên cùng ổ HDD (dashboard dựng lại từ Git). Longhorn không hỗ trợ hạ phiên bản.
 - **Log dịch vụ Talos** (etcd, kubelet) chỉ nằm trong RAM node, giữ khoảng 45 phút.
 
 ## 10. Hạn cần theo dõi
 
 | Hạn | Việc | Làm gì khi tới hạn |
 |---|---|---|
-| 31/12/2026 | 4 CVE nginx-unprivileged 1.30.6 (gcp-tools) và các CVE gia hạn trong `platform/image-scan/image-scan.yaml` | Đổi tag khi có 1.30.7-alpine-slim, không thì xét lại |
+| 15/01/2027 | `CVE-2026-37236` (grpc-gateway) trong coredns 1.14.7, kube-state-metrics 2.20.0 | Nâng CoreDNS 1.15.0 (giữ rewrite `*.talos.internal`) và kube-state-metrics 2.21.0, rồi bỏ mục ignore |
 | 13/01/2027 | Token `ghcr-pull` | Tạo token mới, cập nhật Sealed Secret |
 | 22/01/2027 | Hết trial Google Cloud (300 USD) | Từ đây là tiền thật; xem lại w3, jenkins-1, GitLab, SonarQube |
-| 31/01/2027 | 2 CVE Longhorn v1.13.0 (libexpat1, uv) gia hạn trong `image-scan.yaml` | Nâng Longhorn khi có 1.13.1; nếu chưa có thì kiểm lại `/proc/*/maps` rồi xét gia hạn |
+| 31/01/2027 | `SUSE-SU-2026:6029-1` (samba) trong image Longhorn 1.13.1 | Nâng khi có bản Longhorn vá; chưa có thì kiểm lại `/proc/*/maps` rồi xét gia hạn. libexpat1 và uv bỏ sáng 23/12 |
 | 31/01/2027 | 2 CVE `mysql:8.4.13-oraclelinux9` (certifi trong mysql-shell, Go stdlib trong gosu) ignore theo đường dẫn | Đổi tag khi có bản 8.4 mới hết CVE; không thì kiểm lại `/proc/*/maps` |
 | 04/03/2027 | Key OpenRouter của Hermes (`hermes-host2-2`, tạo 04/12, hạn mức 0 USD) hết hạn | Tạo key mới bằng `set-openrouter-key.sh`, restart gateway; Gemini là dự phòng |
 
@@ -255,8 +265,8 @@ Số liệu lấy từ [ke-hoach-db-ha.md](ke-hoach-db-ha.md) (mục 7.7–7.11 
 | Kiểu HA | Primary-replica, binlog GTID bất đồng bộ, 2 pod w1/w2, PVC `local-path-retain` | 1 master + 1 replica, 3 sentinel (2 worker, 1 cp1 `emptyDir`) | AG đồng bộ sql1/sql2 + sql3 configuration-only, Pacemaker, IP ảo listener | Không HA: 1 pod StatefulSet trên w3 | 3 master + 3 replica chia 16384 slot, 6 pod trên w3, PVC `local-path-retain` |
 | Failover | Tay (`promote.sh`, đổi nhãn `db-role`) | Tự động (sentinel quorum) | Bước 4 tay (`CLUSTER_TYPE = NONE`); bước 5 tự động (`EXTERNAL` + Pacemaker) | Không có; K8s tạo lại pod cùng PVC | Tự động (đa số master đánh dấu FAIL, replica được bầu) |
 | Thời gian đo được | Promote khi primary tắt sạch: gián đoạn ghi 15,3 s, RPO 0; primary chết đột ngột (force delete): khoảng 9,2 s, RPO 0 | R1 xoá master: khoảng 7 s, không mất ghi; R4 xoá cùng lúc 5 pod: Ready khoảng 43 s | Tay: đổi vai 0,9–4,0 s, ghi lại sau 1,6–9,4 s; tự động (`virsh destroy` primary): 32,1 s, primary cũ về SECONDARY sau 66 s | Xoá pod: Ready lại sau 94 s (62 s tắt êm, khoảng 30 s khởi động), dữ liệu còn | Xoá pod master: gián đoạn 7 s, không failover (pod tạo lại kịp); master treo (`DEBUG SLEEP`): failover 9 s |
-| RAM | Request 320Mi mỗi pod (dùng thật 153–194 MiB) | Kế hoạch: redis 64 + 24 MiB mỗi pod, sentinel 24 MiB | 3 VM: 2560 + 2560 + 2304 MiB; chỉ chạy khi cụm tắt | Request 2 GiB, limit 2,5 GiB; dùng 579 MiB lúc rỗng | Request 48 MiB x 6 = 288 MiB (w3 0,66 lên khoảng 0,70) |
+| RAM | Request 256Mi mỗi pod (22/12, trước 320Mi; p95 7 ngày 211 MiB) | Kế hoạch: redis 64 + 24 MiB mỗi pod, sentinel 24 MiB | 3 VM: 2560 + 2560 + 2304 MiB; chỉ chạy khi cụm tắt | Request 1 GiB (22/12, trước 2 GiB), limit 2,5 GiB; dùng tối đa 908 MiB trong 7 ngày gần như không tải | Request 48 MiB x 6 = 288 MiB (w3 0,66 lên khoảng 0,70) |
 | Bài học | Nhãn `db-role` mất khi pod tạo lại (Service primary không endpoint); `super_read_only` không đặt trong my.cnf | Sentinel trên cp1 không có PV local-path; thiếu quorum thì đúng là không failover (R3) | AG NONE không có trọng tài: primary chết bật lại gây split-brain; thứ tự OFFLINE trước force; Ubuntu 24.04 cần sửa gói (libldap, `resource-agents`); không có STONITH (lab) | Chỉ vừa w3 (w1, w2 thiếu RAM); w3 tắt ngoài giờ thì DB không chạy; SSMS cần `tcp:127.0.0.1,14331` | Redis 8.12 cần `cluster-bus-port-protected-mode no` hoặc TLS bus; `kill -STOP` không treo được PID 1; client phải dùng `-c` và hash tag |
-| Việc còn lại | M1, M2, bán đồng bộ; script gắn nhãn primary và alert `MySQLNoPrimary`; exporter | R4b; volume cho sentinel trên cp1; đang scale 0 khi không thử | Tách thời gian 32 s theo log Pacemaker, thử giảm `token` Corosync; fencing nếu làm thật | Không làm AG trên K8s (cần phần mềm thương mại); xem image-scan cho image Ubuntu | Gỡ sau thực hành; mất node (C2) cần 3 node đủ RAM |
+| Việc còn lại | M1, M2, bán đồng bộ; script gắn nhãn primary và alert `MySQLNoPrimary`; exporter | R4b; volume cho sentinel trên cp1 | Tách thời gian 32 s theo log Pacemaker, thử giảm `token` Corosync; fencing nếu làm thật | Không làm AG trên K8s (cần phần mềm thương mại); xem image-scan cho image Ubuntu | Đã gỡ khỏi cụm 21/12, manifest còn ở `platform/redis-cluster`; mất node (C2) cần 3 node đủ RAM |
 
-Nhận xét: failover tay nhanh nhất (vài giây) nhưng cần người và dễ split-brain; tự động chậm hơn (Sentinel 7 s, Redis Cluster 9 s, Pacemaker 32 s) nhưng không cần người. Giới hạn chung của lab là RAM (worker on-prem còn dưới 1 GiB request) và một ổ HDD.
+Nhận xét: failover tay nhanh nhất (vài giây) nhưng cần người và dễ split-brain; tự động chậm hơn (Sentinel 7 s, Redis Cluster 9 s, Pacemaker 32 s) nhưng không cần người. Giới hạn chung của lab là RAM (22/12 request w1 48 %, w2 64 %, nhưng phải chừa chỗ cho pod dồn về khi w3 mất) và một ổ HDD.
