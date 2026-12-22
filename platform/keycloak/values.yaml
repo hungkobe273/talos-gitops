@@ -275,7 +275,7 @@ affinity: |
 resources:
   requests:
     cpu: 250m
-    memory: 768Mi
+    memory: 640Mi          # 22/12: 768 -> 640, max 7d 580Mi
   limits:
     cpu: "1"               # giữ JVM không chiếm hết 2 vCPU của worker lúc build/khởi động
     memory: 1Gi

@@ -57,7 +57,7 @@ spec:
               valueFrom:
                 secretKeyRef: {name: mssql-auth, key: MSSQL_SA_PASSWORD}
           resources:
-            requests: {cpu: 250m, memory: 2Gi}
+            requests: {cpu: 250m, memory: 1Gi}   # 22/12: 2Gi -> 1Gi, max 7d 908Mi gần như không tải; tăng lại khi chạy tải nặng
             limits: {memory: 2560Mi}
           startupProbe:
             tcpSocket: {port: 1433}

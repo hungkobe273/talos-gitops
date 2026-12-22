@@ -10,7 +10,7 @@ và failover tự động trên K8s cần phần mềm thương mại (xem `docs
 |---|---|
 | Image | `mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04` (2,34 GB, pull lần đầu trên w3) |
 | Đặt ở | **w3** cố định (nodeAffinity hostname + toleration `cloud=gcp`) |
-| RAM | request 2 GiB, limit 2,5 GiB, `MSSQL_MEMORY_LIMIT_MB=1792` |
+| RAM | request 1 GiB (22/12, trước 2 GiB), limit 2,5 GiB, `MSSQL_MEMORY_LIMIT_MB=1792` |
 | CPU | request 250m |
 | Đĩa | PVC 4Gi `local-path-retain` trên w3, mount `/var/opt/mssql` |
 | Mật khẩu `sa` | Vault `kv/mssql/mssql` key `sa_password`, ExternalSecret `mssql-auth` |

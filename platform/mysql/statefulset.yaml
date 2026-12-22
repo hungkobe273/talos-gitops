@@ -75,7 +75,7 @@ spec:
           ports:
             - {name: mysql, containerPort: 3306}
           resources:
-            requests: {cpu: 100m, memory: 320Mi}
+            requests: {cpu: 100m, memory: 256Mi}   # 22/12: 320 -> 256, p95 7d 211Mi, max 256Mi
             limits: {memory: 640Mi}
           securityContext:
             allowPrivilegeEscalation: false
