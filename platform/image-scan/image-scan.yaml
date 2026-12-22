@@ -67,6 +67,10 @@ data:
       - id: GHSA-hq85-5cpj-mr62
         statement: "uv in longhorn-instance-manager v1.13.0. Same as above; uv is not in PATH and never runs. Extended to 31/12. Rechecked 09/12: uv only in the image, not in PATH, no process maps it. Extended to 31/01/2027."
         expired_at: 2027-01-31
+      - id: SUSE-SU-2026:6029-1
+        purls: ["pkg:rpm/suse/libldb2", "pkg:rpm/suse/samba-client-libs"]
+        statement: "samba libs (libldb2, samba-client-libs 4.21.10 git.533) in Longhorn v1.13.0 engine, instance-manager, manager; first flagged 21/12 by a newer trivy DB. Longhorn v1.13.1 (images pushed 14/12) still ships the same version (trivy 0.76.1 22/12), so upgrading does not fix it. /proc/*/maps 22/12 in every Running longhorn-manager, instance-manager, engine-image container: nothing loads libldb or samba. Scoped by purl so other packages still fail. Recheck when Longhorn 1.13.2 or a rebuilt 1.13.1 appears."
+        expired_at: 2027-01-31
       - id: CVE-2026-144304
         paths: ["usr/lib/mysqlsh/lib/python3.13/site-packages/certifi-2026.2.25.dist-info/METADATA"]
         statement: "certifi in mysql-shell of mysql:8.4.13-oraclelinux9 (same in 8.4.13.1, trivy 0.76.1 10/12). Pods run only mysqld as uid 999, /proc 10/12: nothing loads mysqlsh or python. Recheck when a new 8.4 tag appears."
