@@ -1,4 +1,4 @@
-# Values for Longhorn 1.13.0 (argocd-apps/longhorn.yaml). Engine V1 only: V2 needs 2 GiB hugepages and vfio.
+# Values for Longhorn 1.13.1 (argocd-apps/longhorn.yaml). Engine V1 only: V2 needs 2 GiB hugepages and vfio.
 # No tolerations anywhere: Longhorn runs on w1 and w2 only (cp1 has the control-plane taint, w3 the cloud taint;
 # replicas over KubeSpan/WAN would be slow and w3 stops at 17:15).
 defaultSettings:
