@@ -4,6 +4,13 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 22/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| image-scan: thêm ignore `SUSE-SU-2026:6029-1` giới hạn theo purl (`pkg:rpm/suse/libldb2`, `pkg:rpm/suse/samba-client-libs`), hạn 31/01/2027. Sửa nhận định 21/12: ba image Longhorn v1.13.0 (engine, instance-manager, manager) fail vì gói samba `libldb2`/`samba-client-libs` 4.21.10 git.533 (CSDL trivy mới gắn advisory này), không phải vì `CVE-2025-68121`/`CVE-2026-144304`: hai CVE đó chỉ nằm trong image MySQL và vẫn bị ignore đúng theo đường dẫn. Longhorn v1.13.1 đã phát hành 15/12 (image đẩy 14/12), trivy 0.76.1 quét ngày 22/12: 1.13.1 vẫn chứa đúng phiên bản samba đó (nhưng không còn libexpat), nên nâng không giải được. `/proc/*/maps` trong mọi container Running của longhorn-manager, instance-manager, engine-image: không process nào nạp libldb/samba (đối chứng: libc có). Thử trên laptop: ignore mới cho rc=0 với cả ba image, purl chỉ chặn đúng gói nêu. Argo CD đồng bộ 08:58. Khôi phục: xoá mục trong `trivyignore.yaml` | image-scan 21/12 Failed | b5270a3 |
+| Khởi động lạnh 22/12, lần thứ hai gặp captive portal (lần trước 15/12): host2 boot khoảng 08:37, `talos-net-precheck` 08:38 ghi `PORTAL` và cảnh báo đúng; Hưng đăng nhập portal, 08:41 precheck báo `Internet OK`, `/run/talos-net/state` = OK, tự khởi động lại kubespan-wstunnel, gcp-tunnel-jenkins, gcp-tunnel-gitlab (cả ba active). Precheck báo đúng cả hai pha. 08:43 cả 4 node Ready (w3 qua tunnel), w3 chỉ có taint `cloud=gcp`, không cordon. Dấu `.w3-stopped-at` 16:08:40 21/12; w3 Ready trước khi watchdog hết 15 phút đầu nên `w3_oos_reconcile` không gắn/gỡ taint, đúng thiết kế. Watchdog 08:54 và 08:57 mọi mục OK (PSI io full 11–15%). 08:57 không pod Pending/Terminating; còn pod `Error` cũ: kube-state-metrics (3 pod, 1–6 ngày) và pod Job image-scan 21/12. MySQL: mysql-0 `read_only=0`, mysql-1 `read_only=1`, IO/SQL Yes, trễ 0, không lỗi. Sentinel: master redis-0, ckquorum OK 3. mssql-0 Running, Ready trên w3. CoreDNS còn rewrite `*.talos.internal`. `NodeCordonedTooLong`, `WorkerMemoryRequestsHigh` đã nạp (inactive, health ok). Firing: `ImageScanCritical` (Job 21/12), `KubeMemoryOvercommit` (như các ngày trước), Watchdog; pending `ArgoAppDegraded` (app image-scan Degraded do Job Failed), `KubeJobFailed` | Việc 1 | – |
+
 ## 21/12/2026
 
 | Thay đổi | Lý do | Commit |
