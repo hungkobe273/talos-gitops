@@ -1,6 +1,6 @@
 # Kế hoạch nâng Longhorn 1.13.0 lên 1.13.1
 
-Soạn 22/12/2026. Chưa thực hiện.
+Soạn 22/12/2026. **Đã làm bước 1–5 ngày 22/12 (10:54–11:22)**, còn bước 7 sáng 23/12. Bước 6: ignore libexpat1 và uv chỉ bỏ sau bước 7, vì instance-manager và engine-image 1.13.0 còn chạy nên vẫn bị quét.
 
 ## Vì sao nâng
 

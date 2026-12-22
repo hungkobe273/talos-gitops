@@ -72,8 +72,8 @@ data:
         statement: "samba libs (libldb2, samba-client-libs 4.21.10 git.533) in Longhorn v1.13.0 engine, instance-manager, manager; first flagged 21/12 by a newer trivy DB. Longhorn v1.13.1 (images pushed 14/12) still ships the same version (trivy 0.76.1 22/12), so upgrading does not fix it. /proc/*/maps 22/12 in every Running longhorn-manager, instance-manager, engine-image container: nothing loads libldb or samba. Scoped by purl so other packages still fail. Recheck when Longhorn 1.13.2 or a rebuilt 1.13.1 appears."
         expired_at: 2027-01-31
       - id: CVE-2026-37236
-        paths: ["coredns", "csi-resizer", "kube-state-metrics"]
-        statement: "grpc-gateway v2.27.x (indirect Go dependency) in coredns v1.14.7, longhornio/csi-resizer v2.2.1, kube-state-metrics v2.20.0; in the trivy DB since 22/12. The CVE needs an HTTP to gRPC gateway; none of the three projects uses one in its own source (checked 22/12). Fixed in coredns 1.15.0, kube-state-metrics 2.21.0 and Longhorn 1.13.1 (csi-resizer 2.3.1): upgrade before this expires instead of extending."
+        paths: ["coredns", "kube-state-metrics"]
+        statement: "grpc-gateway v2.27.x (indirect Go dependency) in coredns v1.14.7 and kube-state-metrics v2.20.0; in the trivy DB since 22/12. The CVE needs an HTTP to gRPC gateway; neither project uses one in its own source (checked 22/12). Fixed in coredns 1.15.0 and kube-state-metrics 2.21.0 (Longhorn csi-resizer fixed by the 1.13.1 upgrade 22/12): upgrade before this expires instead of extending."
         expired_at: 2027-01-15
       - id: CVE-2026-144304
         paths: ["usr/lib/mysqlsh/lib/python3.13/site-packages/certifi-2026.2.25.dist-info/METADATA"]

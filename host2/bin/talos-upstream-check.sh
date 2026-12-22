@@ -14,7 +14,7 @@ set -euo pipefail
 # repo GitHub | ban da xet toi (bao khi co ban moi hon) | viec can lam khi co ban moi
 # Talos: cum chay v1.14.2, nhung v1.14.6 (flannel v0.28.10) van con CVE-2026-111497 (Trivy 13/11), nen moc la v1.14.6.
 WATCH=(
-  "longhorn/longhorn|v1.13.0|Nang Longhorn, go SUSE-SU-2026:4619-1 va GHSA-hq85-5cpj-mr62 khoi trivyignore"
+  "longhorn/longhorn|v1.13.1|Quet image ban moi bang Trivy; neu het SUSE-SU-2026:6029-1 (samba) thi nang Longhorn va go khoi trivyignore"
   "siderolabs/talos|v1.14.6|Kiem flannel trong release notes bang Trivy; neu het CVE-2026-111497 thi nang Talos va go khoi trivyignore"
 )
 
