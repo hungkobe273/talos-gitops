@@ -3,7 +3,7 @@
 # Đăng ký khi w3 đang bật (08:15-17:15) và Vault đã có kv/mssql/mssql (platform/vault/mssql-secrets.sh):
 #   git mv platform/mssql/argocd-application.yaml argocd-apps/mssql.yaml
 # rồi commit, push; root app tạo Application "mssql" (không tự sync), Hưng sync tay. Lần đầu w3 tải image 2,34 GB.
-# Chỉ chiếm RAM w3 (request 2 GiB), không đụng w1, w2.
+# Chỉ chiếm RAM w3 (request 1 GiB), không đụng w1, w2.
 # Ngoài giờ w3 tắt: pod kẹt Terminating/Unknown trên node NotReady, Application báo Degraded; bình thường với app này.
 # Namespace "mssql" (nhãn PSA restricted) đến từ namespace.yaml trong thư mục, nên không cần CreateNamespace.
 apiVersion: argoproj.io/v1alpha1
