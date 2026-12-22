@@ -34,7 +34,7 @@ affinity:
 resources:
   requests:
     cpu: 10m
-    memory: 96Mi           # 29/10: p95 79Mi
+    memory: 64Mi           # 22/12: 96 -> 64, max 7d 55Mi
   limits:
     memory: 192Mi
 

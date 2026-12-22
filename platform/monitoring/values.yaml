@@ -244,7 +244,7 @@ grafana:
   resources:
     requests:
       cpu: 20m
-      memory: 640Mi        # 14/12: 704 -> 640 (still above p95 608Mi; limit unchanged), Pending after cold start. 29/10: p95 7d 608Mi, OOM-kill on w2
+      memory: 416Mi        # 22/12: 640 -> 416, p95 7d 346Mi, max 403Mi (RSS max 189Mi), limit unchanged. 14/12: 704 -> 640, Pending after cold start
     limits:
       memory: 1536Mi
   # 29/10: every container gets a memory request (ValidatingAdmissionPolicy require-memory-request).
@@ -441,7 +441,7 @@ prometheusOperator:
   resources:
     requests:
       cpu: 10m
-      memory: 128Mi        # 29/10: p95 101Mi
+      memory: 96Mi         # 22/12: 128 -> 96, max 7d 78Mi
     limits:
       memory: 192Mi
   # config-reloader sidecar + init in the Prometheus and Alertmanager pods (max 7 days 43Mi).

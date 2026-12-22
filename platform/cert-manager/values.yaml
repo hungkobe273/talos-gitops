@@ -13,7 +13,7 @@ affinity:
           matchExpressions:
             - {key: kubernetes.io/hostname, operator: In, values: ["w3"]}
 resources:
-  requests: {cpu: 10m, memory: 128Mi}   # 29/10: p95 100Mi
+  requests: {cpu: 10m, memory: 96Mi}    # 22/12: 128 -> 96, max 7d 84Mi
   limits: {memory: 256Mi}
 webhook:
   tolerations:
