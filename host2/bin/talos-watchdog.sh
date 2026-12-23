@@ -7,6 +7,8 @@
 # 10/11: eso_kick (moi 120 s) - annotate ClusterSecretStore khi Vault da len ma store van loi (ESO backoff toi ~16 phut),
 #        roi annotate force-sync cho ExternalSecret chua Ready khi store da Ready.
 # 23/12: mysql_label - gan lai nhan db-role=primary khi ca hai pod MySQL mat nhan.
+# 23/12: tham so mysql-label-loop - chi lap mysql_label moi 15 giay (talos-watchdog-mysql.service). Sau khi cai ban moi cua
+#        file nay phai restart service do; lan chay 3 phut van goi mysql_label de du phong.
 #
 # Kiem tra moi lan chay: Internet cua host2, PSI io, 3 VM running, dung luong dia chua VM
 # (/var/lib/libvirt/images), kube-apiserver /readyz, so node Ready,
@@ -441,7 +443,9 @@ mysql_label_decide() {
   (( $# == 2 && npri == 1 && nrep == 1 )) && { echo "$pri"; return 0; }
   return 1
 }
-mysql_label() {
+# Khoa de vong lap 15 giay va lan chay 3 phut khong cung gan va bao hai tin.
+mysql_label() { ( flock -n 9 || exit 0; mysql_label_locked ) 9>"$STATE/mysql-label.lock"; }
+mysql_label_locked() {
   local want have p out rows=() pri
   want=$(kk -n mysql get sts mysql -o jsonpath='{.spec.replicas}' 2>/dev/null) || return 0
   [[ $want == 2 ]] || return 0
@@ -461,8 +465,28 @@ mysql_label() {
     && notify "Da gan lai nhan db-role=primary cho mysql/$pri (pod tao lai nen mat nhan); Service mysql-primary ghi duoc lai"
 }
 
+# Vong lap cho talos-watchdog-mysql.service. M2 23/12: pod primary tao lai sau 36 s nhung nhan phai cho toi nhip 3 phut.
+# Khong bo qua 15 phut dau sau boot (mysql_label_decide chi gan khi chac chan); van ton trong pause-until.
+# Chi ghi log khi noi dung doi. Khong gui bu pending.txt (viec cua lan chay 3 phut), chi them vao khi gui loi.
+mysql_label_loop() {
+  local out prev="" until_ts
+  flush_pending() { :; }
+  NET_OK=1
+  log "mysql-label-loop: moi ${MYSQL_LABEL_INTERVAL:-15} giay"
+  while :; do
+    until_ts=$(tr -cd '0-9' 2>/dev/null < "$STATE/pause-until" || true)
+    if (( $(date +%s) >= ${until_ts:-0} )); then
+      out=$(mysql_label 2>&1) || true
+      if [[ -n $out && $out != "$prev" ]]; then log "$out"; fi
+      prev=$out
+    fi
+    sleep "${MYSQL_LABEL_INTERVAL:-15}"
+  done
+}
+
 # --- Chay ---------------------------------------------------------------------------------
 mkdir -p "$STATE/kube-cache"
+if [[ ${1:-} == mysql-label-loop ]]; then mysql_label_loop; exit 0; fi
 
 # Go taint truoc moi dieu kien bo qua (boot grace, pause): VM da chay lai thi node phai nhan pod binh thuong.
 oos_reconcile remove || true

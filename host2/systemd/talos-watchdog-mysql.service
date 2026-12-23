@@ -1,0 +1,37 @@
+# /etc/systemd/system/talos-watchdog-mysql.service (23/12)
+# Gan lai nhan db-role=primary cho pod MySQL primary trong khoang 15 giay sau khi pod tao lai (Service mysql-primary).
+# Vong lap thay vi timer: timer 15 giay ghi hang nghin dong Starting/Finished moi ngay vao journal tren HDD.
+# Dung chung ham mysql_label voi talos-watchdog.service (3 phut, du phong). Cai ban moi cua script thi restart unit nay.
+[Unit]
+Description=talos-kvm gan lai nhan db-role=primary cho MySQL
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=talos-etcd-backup-notify@%n.service
+
+[Service]
+User=ngochung
+Group=ngochung
+ExecStart=/home/ngochung/bin/talos-watchdog.sh mysql-label-loop
+Restart=always
+RestartSec=15
+Environment=KUBECONFIG=/home/ngochung/talos-kvm/kubeconfig
+Environment=TG_CHAT_ID=<chat-id, xem may host2>
+Environment=PATH=/home/ngochung/bin:/usr/local/bin:/usr/bin:/bin
+LoadCredential=telegram-bot-token:/etc/talos-etcd-backup/telegram-bot-token
+StateDirectory=talos-watchdog
+StateDirectoryMode=0700
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=256M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
