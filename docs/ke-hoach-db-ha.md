@@ -430,7 +430,9 @@ Không HA, chỉ để cho thấy SQL Server chạy được trên Kubernetes c�
 | MySQL triển khai | `platform/mysql`, 2 pod `mysql:8.4.13-oraclelinux9`, request 320Mi, từ 22/12 là 256Mi (thật 153–194 MiB, p95 7 ngày 211 MiB). Vault `kv/mysql/mysql` (quy ước `kv/<ns>/<app>`, không phải `kv/db/mysql`). Replication dựng tay bằng `replicate.sh`, không dùng clone plugin |
 | M3 promote tay | Gián đoạn ghi 15,3 s (13 s chờ mysqld tắt, `promote.sh` 1,3 s), RPO 0 khi primary tắt sạch |
 | M4 primary cũ về replica | Đạt, không lỗi errant GTID dù replica có 5 GTID riêng từ entrypoint |
-| M1, M2, bán đồng bộ, primary chết đột ngột | Chưa làm |
+| M1, M2 | Chưa làm; script đo `platform/mysql/drill-restart.sh` (`check`, `replica` = M1, `primary` = M2), 23/12 `check` đạt |
+| M3b primary chết đột ngột (10/12, `drill-crash.sh`) | Gián đoạn ghi khoảng 9,2 s, RPO 0; force delete chưa phải crash thật |
+| Bán đồng bộ | Chưa làm |
 | Backup | `host2/bin/mysql-lab-backup.sh` 16:45 từ replica, vào gói offsite. Chưa diễn tập khôi phục |
 | Redis Sentinel R1–R3 | R1 khoảng 7 s không mất ghi; R2 master cũ tự làm replica; R3 thiếu quorum không failover. Đang scale 0 |
 | Exporter, alert MySQL | 23/12: `platform/mysql/exporter.yaml`, `prometheusrule.yaml` (đã chạy; thử `MySQLReplicaStopped` tới Telegram đạt) |
