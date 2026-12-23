@@ -375,11 +375,11 @@ w3_oos_reconcile() {
 # 04/12: tat cum de lai pod Succeeded cua ReplicaSet (traefik 03/12; argocd-server, applicationset,
 # argo-rollouts, longhorn-global-manager 04/12). Deployment da tao pod moi, pod cu khong bao gio chay lai,
 # chi lam nhieu "kubectl get pods" va cau tra loi cua Hermes. Xoa sau boot grace (kubelet da cap nhat phase).
+# 23/12: truoc do jsonpath bi xuong dong giua chuoi nen luon loi, ham chua tung xoa pod nao.
 # Chi pod Succeeded co owner ReplicaSet; pod cua Job de Job tu don (history limit). Chi ghi log.
 stale_rs_pods() {
   local list ns name n=0
-  list=$(kk get pods -A --field-selector=status.phase=Succeeded     -o jsonpath='{range .items[?(@.metadata.ownerReferences[0].kind=="ReplicaSet")]}{.metadata.namespace}{" "}{.metadata.name}{"
-"}{end}' 2>/dev/null) || return 0
+  list=$(kk get pods -A --field-selector=status.phase=Succeeded     -o jsonpath='{range .items[?(@.metadata.ownerReferences[0].kind=="ReplicaSet")]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}' 2>/dev/null) || { log "stale_rs_pods: khong doc duoc danh sach pod"; return 0; }
   while read -r ns name; do
     [[ -n $name ]] || continue
     if [[ $DRY_RUN == 1 ]]; then log "DRY_RUN: se xoa pod Succeeded $ns/$name"; continue; fi
