@@ -1,6 +1,6 @@
 # Nâng CoreDNS 1.14.7 lên 1.15.0
 
-Lý do: `CVE-2026-37236` (grpc-gateway) trong coredns 1.14.7, ignore trong image-scan hết hạn 15/01/2027. Trạng thái 23/12/2026: bước 1, 2, 4 xong (đổi image 09:09–09:10); bước 3 chờ áp.
+Lý do: `CVE-2026-37236` (grpc-gateway) trong coredns 1.14.7, ignore trong image-scan hết hạn 15/01/2027. Trạng thái 23/12/2026: xong cả 4 bước (đổi image 09:09–09:10, machine config cp1 09:15); chờ image-scan 09:45 xác nhận.
 
 ## Đã kiểm 23/12
 
@@ -39,4 +39,6 @@ Dry-run 23/12 chỉ thêm đúng dòng `image: ...v1.15.0` vào document `KubeCo
 ssh kvm-host2 'date +%T; kubectl -n kube-system rollout undo deploy/coredns && kubectl -n kube-system rollout status deploy/coredns --timeout=300s'
 ```
 
-Nếu đã làm bước 3: `talosctl patch mc` đổi image về `v1.14.7`.
+Machine config: `talosctl patch mc` đổi image về `v1.14.7`, sửa cả `~/talos-kvm/cp1.yaml`.
+
+Image đã ghim trong machine config, nên khi lên Talos bản kèm CoreDNS mới hơn 1.15.0 phải nâng hoặc bỏ dòng `image` này.
