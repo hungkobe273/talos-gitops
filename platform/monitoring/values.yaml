@@ -453,6 +453,9 @@ prometheusOperator:
       limits:
         memory: 96Mi
 kube-state-metrics:
+  # 23/12: 2.21.0 fixes CVE-2026-37236; chart 92.2.0 defaults to 2.20.0. Drop when the chart ships >= 2.21.0.
+  image:
+    tag: v2.21.0
   # Prefers w3 (GCP worker, 30/10): stateless, needs only the API (and GitHub); back on-prem when w3 is off.
   tolerations:
     - {key: cloud, operator: Equal, value: gcp, effect: NoSchedule}

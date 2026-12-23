@@ -14,6 +14,7 @@ không có secret): mọi giá trị khớp.
 | `nodes/<node>.yaml` | x | x | x | x | IP tĩnh, gateway, VIP `10.10.10.100` (cp1), DNS công ty (để chỗ trống `COMPANY_DNS_1/2` vì repo public, giá trị thật ở `~/talos-kvm/patch-<node>.yaml` trên host2); w3: nhãn zone, taint `cloud=gcp:NoSchedule`, NTP của GCP |
 | `etcd-timeout.yaml` | x | | | | etcd heartbeat 500 ms, election 5 s (HDD chậm, 15/10) |
 | `authn-oidc.yaml` | x | | | | kube-apiserver tin ID token Keycloak cho Headlamp (22/10). Lùi: `rollback/authn-oidc-rollback.yaml` |
+| `coredns-image.yaml` | (x) | | | | CoreDNS 1.15.0, **chưa áp** (soạn 23/12), xem `docs/ke-hoach-nang-coredns-1150.md` |
 | `timesync-kvm.yaml` | x | x | x | | Đồng bộ giờ qua `/dev/ptp_kvm` (16/10) |
 | `statichost-keycloak.yaml` | x | x | x | | `keycloak.talos.internal` → host2 (21/10). IP để chỗ trống `HOST2_LAN_IP` vì repo public (từ 15/11), thay bằng IP LAN của host2 trước khi áp; giá trị đang chạy: `talosctl -n <node> read /etc/hosts` |
 | `local-path.yaml` | | x | x | x | UserVolume cho local-path-provisioner (20/10) |
