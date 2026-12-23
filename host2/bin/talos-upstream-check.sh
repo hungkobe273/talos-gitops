@@ -12,10 +12,10 @@
 set -euo pipefail
 
 # repo GitHub | ban da xet toi (bao khi co ban moi hon) | viec can lam khi co ban moi
-# Talos: cum chay v1.14.2, nhung v1.14.6 (flannel v0.28.10) van con CVE-2026-111497 (Trivy 13/11), nen moc la v1.14.6.
+# Talos: cum chay v1.14.7; 23/12 da doc release notes toi v1.14.9 (kernel, etcd 3.7.5, van kem CoreDNS 1.14.7), nen moc la v1.14.9.
 WATCH=(
   "longhorn/longhorn|v1.13.1|Quet image ban moi bang Trivy; neu het SUSE-SU-2026:6029-1 (samba) thi nang Longhorn va go khoi trivyignore"
-  "siderolabs/talos|v1.14.6|Kiem flannel trong release notes bang Trivy; neu het CVE-2026-111497 thi nang Talos va go khoi trivyignore"
+  "siderolabs/talos|v1.14.9|Doc release notes; neu kem CoreDNS >= 1.15.0 thi bo talos/patches/coredns-image.yaml khi nang (docs/ke-hoach-nang-coredns-1150.md)"
 )
 
 STATE="${STATE_DIRECTORY:-/var/lib/talos-upstream-check}"
@@ -63,7 +63,7 @@ for w in "${WATCH[@]}"; do
   [[ $newest == - ]] && continue
   f="$STATE/$(echo "$repo" | tr / _)"
   [[ $(cat "$f" 2>/dev/null) == "$newest" ]] && continue
-  msg="[upstream] $repo co ban moi: cung nhanh $patch, moi nhat $newest (da xet toi $cur). $todo. Han trivyignore 30/11."
+  msg="[upstream] $repo co ban moi: cung nhanh $patch, moi nhat $newest (da xet toi $cur). $todo. Han cac muc bo qua: platform/image-scan/image-scan.yaml."
   send "$msg" && echo "$newest" > "$f" || rc=1
 done
 exit $rc
