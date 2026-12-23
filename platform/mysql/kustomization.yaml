@@ -8,3 +8,4 @@ resources:
   - statefulset.yaml
   - exporter.yaml
   - prometheusrule.yaml
+  - grafana-dashboard.yaml

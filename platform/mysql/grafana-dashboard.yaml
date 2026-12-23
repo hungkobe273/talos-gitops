@@ -1,0 +1,1536 @@
+# Dashboard Grafana cho MySQL primary-replica (ke-hoach-db-ha.md B5), tự viết theo metric mà exporter.yaml giữ lại
+# (dashboard cộng đồng cần nhiều series đã bị lọc). Muốn thêm panel: kiểm metric có trong metricRelabelings trước.
+# Sidecar Grafana nạp mọi ConfigMap có nhãn grafana_dashboard=1; sửa ở đây, không sửa trên giao diện.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-grafana-dashboard
+  labels:
+    grafana_dashboard: "1"
+data:
+  mysql-lab.json: |
+    {
+     "uid": "mysql-lab",
+     "title": "MySQL primary-replica (lab)",
+     "tags": [
+      "mysql",
+      "lab"
+     ],
+     "schemaVersion": 39,
+     "version": 1,
+     "editable": true,
+     "graphTooltip": 1,
+     "refresh": "30s",
+     "timezone": "browser",
+     "time": {
+      "from": "now-3h",
+      "to": "now"
+     },
+     "templating": {
+      "list": []
+     },
+     "annotations": {
+      "list": []
+     },
+     "links": [],
+     "panels": [
+      {
+       "id": 1,
+       "type": "stat",
+       "title": "Primary",
+       "description": "Pod đang cho ghi, tức có super_read_only = 0. Hiện hai pod là có hai primary (alert MySQLMultiplePrimaries).",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+       },
+       "fieldConfig": {
+        "defaults": {
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "red",
+            "value": 1
+           }
+          ]
+         },
+         "noValue": "Không có"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "mysql_global_variables_super_read_only{namespace=\"mysql\"} == 0 or on () label_replace(vector(1), \"instance\", \"Không có\", \"\", \"\")",
+         "legendFormat": "{{instance}}",
+         "instant": true
+        }
+       ],
+       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "name",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        }
+       }
+      },
+      {
+       "id": 2,
+       "type": "stat",
+       "title": "Service ghi trỏ tới",
+       "description": "Endpoint của Service mysql-primary, theo nhãn db-role. Phải trùng với primary; trống thì client không ghi được (alert MySQLNoPrimary).",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+       },
+       "fieldConfig": {
+        "defaults": {
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "red",
+            "value": 1
+           }
+          ]
+         },
+         "noValue": "Không có"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "0 * max by (targetref_name) (kube_endpointslice_endpoints{namespace=\"mysql\",endpointslice=~\"mysql-primary-.*\",ready=\"true\"}) or on () label_replace(vector(1), \"targetref_name\", \"Không có\", \"\", \"\")",
+         "legendFormat": "{{targetref_name}}",
+         "instant": true
+        }
+       ],
+       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "name",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        }
+       }
+      },
+      {
+       "id": 3,
+       "type": "stat",
+       "title": "Nhân bản",
+       "description": "Chạy khi cả luồng IO và SQL đều chạy (alert MySQLReplicaStopped).",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+       },
+       "fieldConfig": {
+        "defaults": {
+         "mappings": [
+          {
+           "type": "value",
+           "options": {
+            "1": {
+             "text": "Chạy",
+             "color": "green",
+             "index": 0
+            },
+            "0": {
+             "text": "Dừng",
+             "color": "red",
+             "index": 1
+            },
+            "-1": {
+             "text": "Không có",
+             "color": "red",
+             "index": 2
+            }
+           }
+          }
+         ],
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "text",
+            "value": null
+           }
+          ]
+         }
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "mysql_slave_status_replica_io_running{namespace=\"mysql\"} * mysql_slave_status_replica_sql_running{namespace=\"mysql\"} or on () vector(-1)",
+         "legendFormat": "{{instance}}",
+         "instant": true
+        }
+       ],
+       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        }
+       }
+      },
+      {
+       "id": 4,
+       "type": "stat",
+       "title": "Độ trễ replica",
+       "description": "Không rõ khi luồng SQL dừng. Alert MySQLReplicaLag khi trên 60 s trong 5 phút.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+       },
+       "fieldConfig": {
+        "defaults": {
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "orange",
+            "value": 10
+           },
+           {
+            "color": "red",
+            "value": 60
+           }
+          ]
+         },
+         "mappings": [
+          {
+           "type": "value",
+           "options": {
+            "-1": {
+             "text": "Không rõ",
+             "color": "red",
+             "index": 0
+            }
+           }
+          }
+         ],
+         "unit": "s"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "mysql_slave_status_seconds_behind_source{namespace=\"mysql\"} or on () vector(-1)",
+         "legendFormat": "{{instance}}",
+         "instant": true
+        }
+       ],
+       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        }
+       }
+      },
+      {
+       "id": 5,
+       "type": "stat",
+       "title": "Alert đang báo",
+       "description": "5 rule trong platform/mysql/prometheusrule.yaml.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+       },
+       "fieldConfig": {
+        "defaults": {
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "red",
+            "value": 1
+           }
+          ]
+         }
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "count(ALERTS{alertname=~\"MySQL.+\",alertstate=\"firing\"}) or vector(0)",
+         "legendFormat": "",
+         "instant": true
+        }
+       ],
+       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        }
+       }
+      },
+      {
+       "id": 6,
+       "type": "stat",
+       "title": "Uptime",
+       "description": "",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+       },
+       "fieldConfig": {
+        "defaults": {
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "text",
+            "value": null
+           }
+          ]
+         },
+         "unit": "s"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "mysql_global_status_uptime{namespace=\"mysql\"}",
+         "legendFormat": "{{instance}}",
+         "instant": true
+        }
+       ],
+       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        }
+       }
+      },
+      {
+       "id": 7,
+       "type": "state-timeline",
+       "title": "Vai trò từng pod",
+       "description": "Failover: màu đổi từ pod này sang pod kia. Khoảng trống: pod tắt hoặc exporter không đọc được.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "mappings": [
+          {
+           "type": "value",
+           "options": {
+            "0": {
+             "text": "primary",
+             "color": "green",
+             "index": 0
+            },
+            "1": {
+             "text": "replica",
+             "color": "blue",
+             "index": 1
+            }
+           }
+          }
+         ],
+         "color": {
+          "mode": "palette-classic"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "text",
+            "value": null
+           }
+          ]
+         },
+         "custom": {
+          "fillOpacity": 80,
+          "lineWidth": 0
+         }
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "mysql_global_variables_super_read_only{namespace=\"mysql\"}",
+         "legendFormat": "{{instance}}"
+        }
+       ],
+       "options": {
+        "showValue": "auto",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": false
+        },
+        "tooltip": {
+         "mode": "single"
+        }
+       }
+      },
+      {
+       "id": 8,
+       "type": "state-timeline",
+       "title": "Luồng nhân bản trên replica",
+       "description": "IO: tải binlog từ primary. SQL: áp vào replica.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "mappings": [
+          {
+           "type": "value",
+           "options": {
+            "1": {
+             "text": "chạy",
+             "color": "green",
+             "index": 0
+            },
+            "0": {
+             "text": "dừng",
+             "color": "red",
+             "index": 1
+            }
+           }
+          }
+         ],
+         "color": {
+          "mode": "palette-classic"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "text",
+            "value": null
+           }
+          ]
+         },
+         "custom": {
+          "fillOpacity": 80,
+          "lineWidth": 0
+         }
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "mysql_slave_status_replica_io_running{namespace=\"mysql\"}",
+         "legendFormat": "{{instance}} IO"
+        },
+        {
+         "refId": "B",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "mysql_slave_status_replica_sql_running{namespace=\"mysql\"}",
+         "legendFormat": "{{instance}} SQL"
+        }
+       ],
+       "options": {
+        "showValue": "auto",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": false
+        },
+        "tooltip": {
+         "mode": "single"
+        }
+       }
+      },
+      {
+       "id": 9,
+       "type": "timeseries",
+       "title": "Độ trễ replica",
+       "description": "Đường đứt khi luồng SQL dừng.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "min": 0,
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never",
+          "spanNulls": false
+         },
+         "unit": "s"
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-0/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "blue"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-1/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "orange"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "mysql_slave_status_seconds_behind_source{namespace=\"mysql\"}",
+         "legendFormat": "{{instance}}"
+        }
+       ],
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 10,
+       "type": "timeseries",
+       "title": "Mã lỗi nhân bản",
+       "description": "0 là không lỗi. Khác 0: xem Last_IO_Error, Last_SQL_Error trong SHOW REPLICA STATUS.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "min": 0,
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never",
+          "spanNulls": false
+         },
+         "decimals": 0,
+         "unit": "none"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "mysql_slave_status_last_io_errno{namespace=\"mysql\"}",
+         "legendFormat": "{{instance}} IO"
+        },
+        {
+         "refId": "B",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "mysql_slave_status_last_sql_errno{namespace=\"mysql\"}",
+         "legendFormat": "{{instance}} SQL"
+        }
+       ],
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 11,
+       "type": "timeseries",
+       "title": "Kết nối đang mở",
+       "description": "Chạm max_connections thì client mới bị từ chối.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 8,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "min": 0,
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never",
+          "spanNulls": false
+         },
+         "decimals": 0,
+         "unit": "short"
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-0/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "blue"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-1/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "orange"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "max_connections"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "red"
+            }
+           },
+           {
+            "id": "custom.lineStyle",
+            "value": {
+             "fill": "dash",
+             "dash": [
+              8,
+              6
+             ]
+            }
+           },
+           {
+            "id": "custom.fillOpacity",
+            "value": 0
+           }
+          ]
+         }
+        ]
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "mysql_global_status_threads_connected{namespace=\"mysql\"}",
+         "legendFormat": "{{instance}}"
+        },
+        {
+         "refId": "B",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max(mysql_global_variables_max_connections{namespace=\"mysql\"})",
+         "legendFormat": "max_connections"
+        }
+       ],
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 12,
+       "type": "timeseries",
+       "title": "Thread đang chạy",
+       "description": "Số lệnh đang thực thi cùng lúc, gồm cả thread nền.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 8,
+        "y": 20,
+        "w": 8,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "min": 0,
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never",
+          "spanNulls": false
+         },
+         "decimals": 0,
+         "unit": "short"
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-0/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "blue"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-1/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "orange"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "mysql_global_status_threads_running{namespace=\"mysql\"}",
+         "legendFormat": "{{instance}}"
+        }
+       ],
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 13,
+       "type": "timeseries",
+       "title": "Kết nối mới và bị huỷ",
+       "description": "Kết nối mới gồm cả probe và exporter. Bị huỷ: sai mật khẩu, bắt tay lỗi.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 16,
+        "y": 20,
+        "w": 8,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "min": 0,
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never",
+          "spanNulls": false
+         },
+         "unit": "cps"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "rate(mysql_global_status_connections{namespace=\"mysql\"}[$__rate_interval])",
+         "legendFormat": "{{instance}} mới"
+        },
+        {
+         "refId": "B",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "rate(mysql_global_status_aborted_connects{namespace=\"mysql\"}[$__rate_interval])",
+         "legendFormat": "{{instance}} bị huỷ"
+        }
+       ],
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 14,
+       "type": "timeseries",
+       "title": "Câu lệnh mỗi giây",
+       "description": "Gồm cả lệnh của probe và exporter, nên lúc rảnh vẫn khác 0.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 8,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "min": 0,
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never",
+          "spanNulls": false
+         },
+         "unit": "ops"
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-0/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "blue"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-1/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "orange"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "rate(mysql_global_status_queries{namespace=\"mysql\"}[$__rate_interval])",
+         "legendFormat": "{{instance}}"
+        }
+       ],
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 15,
+       "type": "timeseries",
+       "title": "Lệnh ghi mỗi giây",
+       "description": "Lệnh client gửi (INSERT, UPDATE, DELETE, REPLACE); thay đổi áp qua nhân bản dạng ROW không tính ở replica. Replica khác 0 là client đang gửi ghi nhầm chỗ.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 8,
+        "y": 28,
+        "w": 8,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "min": 0,
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never",
+          "spanNulls": false
+         },
+         "unit": "ops"
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-0/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "blue"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-1/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "orange"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (instance) (rate(mysql_global_status_commands_total{namespace=\"mysql\",command=~\"insert|insert_select|update|update_multi|delete|delete_multi|replace|replace_select\"}[$__rate_interval]))",
+         "legendFormat": "{{instance}}"
+        }
+       ],
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 16,
+       "type": "timeseries",
+       "title": "Truy vấn chậm mỗi 5 phút",
+       "description": "Vượt long_query_time.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 16,
+        "y": 28,
+        "w": 8,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "min": 0,
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never",
+          "spanNulls": false
+         },
+         "decimals": 0,
+         "unit": "short"
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-0/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "blue"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-1/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "orange"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "increase(mysql_global_status_slow_queries{namespace=\"mysql\"}[5m])",
+         "legendFormat": "{{instance}}"
+        }
+       ],
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 17,
+       "type": "timeseries",
+       "title": "RAM container",
+       "description": "Chạm limit thì pod bị OOMKilled.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 8,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "min": 0,
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never",
+          "spanNulls": false
+         },
+         "unit": "bytes"
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-0/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "blue"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-1/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "orange"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "limit"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "red"
+            }
+           },
+           {
+            "id": "custom.lineStyle",
+            "value": {
+             "fill": "dash",
+             "dash": [
+              8,
+              6
+             ]
+            }
+           },
+           {
+            "id": "custom.fillOpacity",
+            "value": 0
+           }
+          ]
+         }
+        ]
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max by (pod) (container_memory_working_set_bytes{namespace=\"mysql\",container=\"mysql\"})",
+         "legendFormat": "{{pod}}"
+        },
+        {
+         "refId": "B",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max(kube_pod_container_resource_limits{namespace=\"mysql\",container=\"mysql\",resource=\"memory\"})",
+         "legendFormat": "limit"
+        }
+       ],
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 18,
+       "type": "timeseries",
+       "title": "Buffer pool đã dùng",
+       "description": "innodb_buffer_pool_size 128 MiB. Đầy lâu dài là dữ liệu lớn hơn bộ nhớ đệm, đọc HDD nhiều hơn.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 8,
+        "y": 36,
+        "w": 8,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "min": 0,
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never",
+          "spanNulls": false
+         },
+         "max": 100,
+         "unit": "percent"
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-0/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "blue"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-1/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "orange"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "100 * sum by (instance) (mysql_global_status_buffer_pool_pages{namespace=\"mysql\",state!=\"free\"}) / sum by (instance) (mysql_global_status_buffer_pool_pages{namespace=\"mysql\"})",
+         "legendFormat": "{{instance}}"
+        }
+       ],
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 19,
+       "type": "timeseries",
+       "title": "Chờ khoá dòng",
+       "description": "Mili giây chờ khoá trên mỗi giây thực. Cao là các giao dịch tranh nhau cùng dòng.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 16,
+        "y": 36,
+        "w": 8,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "min": 0,
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never",
+          "spanNulls": false
+         },
+         "unit": "none"
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-0/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "blue"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byRegexp",
+           "options": "/^mysql-1/"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "orange"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "rate(mysql_global_status_innodb_row_lock_time{namespace=\"mysql\"}[$__rate_interval])",
+         "legendFormat": "{{instance}}"
+        }
+       ],
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      }
+     ]
+    }

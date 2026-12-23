@@ -168,7 +168,7 @@ argocd-apps/redis.yaml     Application -> namespace redis
   - `MySQLReplicationLag`: `mysql_slave_status_seconds_behind_master > 60` 10 phút.
   - `MySQLNoPrimary`: Service `mysql-primary` không có endpoint 5 phút (`kube_endpoint_address{namespace="mysql",endpoint="mysql-primary"}`).
   - `RedisDown`: `redis_up == 0` 5 phút; `RedisNoMaster`: không pod nào `redis_instance_info{role="master"}`; `RedisSentinelQuorumLost`: số sentinel thấy được nhỏ hơn 2.
-- Dashboard: nhập dashboard cộng đồng của mysqld-exporter và redis_exporter qua sidecar Grafana (ConfigMap), không sửa tay trên UI.
+- Dashboard: nhập dashboard cộng đồng của mysqld-exporter và redis_exporter qua sidecar Grafana (ConfigMap), không sửa tay trên UI. MySQL (23/12): tự viết, `platform/mysql/grafana-dashboard.yaml`.
 
 ### 4.6 Thử failover
 
