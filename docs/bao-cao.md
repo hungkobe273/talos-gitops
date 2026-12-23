@@ -241,7 +241,7 @@ push code (talos-demo-app)
 - **Một control plane:** mất cp1 là mất API; etcd 1 member.
 - **Một máy vật lý:** ổ đĩa đã chạy khoảng 59.500 giờ; backup đã có bản ngoài máy.
 - **Phụ thuộc Internet qua portal công ty:** mất mạng thì Vault không unseal, Keycloak không vào DB, Argo CD không đọc Git.
-- **w3 phụ thuộc đường hầm qua jenkins-1:** jenkins-1 tắt hoặc tunnel rớt là w3 mất kết nối. Prometheus ghim trên w3 nên không có metric khi w3 mất; khi đó pod ưu tiên w3 dồn về w1/w2. Sau khi hạ request 22/12, tính theo request thì phần còn lại đủ chỗ nhưng chỉ dư khoảng 100 MiB.
+- **w3 phụ thuộc đường hầm qua jenkins-1:** jenkins-1 tắt hoặc tunnel rớt là w3 mất kết nối. Prometheus ghim trên w3 nên không có metric khi w3 mất; khi đó pod ưu tiên w3 dồn về w1/w2. Sau khi hạ request 22/12, tính theo request thì phần còn lại vừa sát: 22/12 dư khoảng 100 MiB, tính lại 23/12 thiếu khoảng 64 MiB, nên vài pod phụ (ưu tiên 0) có thể Pending; nhóm `talos-core` vẫn đủ chỗ.
 - **Volume Longhorn chưa có nơi backup riêng:** Vault có snapshot hằng ngày, Grafana chỉ có 2 bản sao trên cùng ổ HDD (dashboard dựng lại từ Git). Longhorn không hỗ trợ hạ phiên bản.
 - **Log dịch vụ Talos** (etcd, kubelet) chỉ nằm trong RAM node, giữ khoảng 45 phút.
 
@@ -250,7 +250,7 @@ push code (talos-demo-app)
 | Hạn | Việc | Làm gì khi tới hạn |
 |---|---|---|
 | 13/01/2027 | Token `ghcr-pull` | Tạo token mới, cập nhật Sealed Secret |
-| 22/01/2027 | Hết trial Google Cloud (300 USD) | Từ đây là tiền thật; xem lại w3, jenkins-1, GitLab, SonarQube |
+| 22/01/2027 | Hết trial Google Cloud (300 USD) | Không Upgrade thì tài nguyên GCP dừng (w3, Jenkins, GitLab, KMS mở Vault, Velero, bản offsite GCS); Upgrade thì từ đây là tiền thật. Chốt tuần 04/01, cùng hướng cho seal của Vault |
 | 31/01/2027 | `SUSE-SU-2026:6029-1` (samba) trong image Longhorn 1.13.1 | Nâng khi có bản Longhorn vá; chưa có thì kiểm lại `/proc/*/maps` rồi xét gia hạn. libexpat1 và uv bỏ sáng 23/12 |
 | 31/01/2027 | 2 CVE `mysql:8.4.13-oraclelinux9` (certifi trong mysql-shell, Go stdlib trong gosu) ignore theo đường dẫn | Đổi tag khi có bản 8.4 mới hết CVE; không thì kiểm lại `/proc/*/maps` |
 | 04/03/2027 | Key OpenRouter của Hermes (`hermes-host2-2`, tạo 04/12, hạn mức 0 USD) hết hạn | Tạo key mới bằng `set-openrouter-key.sh`, restart gateway; Gemini là dự phòng |

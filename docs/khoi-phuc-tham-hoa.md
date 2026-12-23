@@ -12,7 +12,7 @@ Tài liệu này trả lời: mất thứ gì thì lấy lại từ đâu, theo 
 | Bundle offsite (GPG) | Xem bảng 1.1 | host2 `~/talos-kvm/offsite/` (3 bản), Backblaze B2 `talos-kvm-offsite-vtc`, GCS `talos-kvm-offsite-gcs-vtc` (30 ngày), laptop Hưng `talos-backups\bundles\` (14 bản) | Mỗi ngày làm việc 16:45 và mỗi lần tắt cụm sớm |
 | Velero | Object Kubernetes (không có dữ liệu volume từ 10/11) | GCS `talos-kvm-velero-vtc` | `velero-daily` 02:30 T2–T6, 30 ngày |
 | Supabase | DB Keycloak (dịch vụ ngoài, không mất theo host2) | Supabase | pg_dump hằng ngày nằm trong bundle |
-| GCP KMS | Khoá auto-unseal của Vault | GCP | Không được xoá: mất khoá thì snapshot Vault chỉ mở được bằng recovery keys |
+| GCP KMS | Khoá auto-unseal của Vault | GCP | Không được xoá: mất khoá thì Vault và mọi snapshot Vault **không mở được nữa**. Recovery keys không thay được khoá KMS (chỉ dùng để tạo root token, rekey, chuyển seal khi khoá KMS còn sống). Khoá nằm trong project trial, hạn 22/01/2027 |
 
 ### 1.1 Bundle chứa gì (theo `host2/bin/talos-offsite-bundle.sh`)
 

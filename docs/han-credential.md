@@ -22,7 +22,7 @@ Cách kiểm lại cột "Hết hạn":
 | `talosconfig` (os:admin) | host2 | Chứng chỉ client Talos | 14/10/2027 | Mất `talosctl` | `talosctl config new` từ `secrets.yaml` |
 | Chứng chỉ Ingress (`*-tls`, cert-manager) | Mọi dịch vụ `*.talos.internal` | Ký bởi `talos-internal-ca` | 14/01–27/01/2027 | Không, cert-manager tự gia hạn trước hạn | Tự động; kiểm cột EXP thỉnh thoảng |
 | `talos-internal-ca` | CA nội bộ | CA tự ký | 13/10/2036 | – | – |
-| GCP free trial | w3, Jenkins, GitLab, GCS, KMS | Tài khoản | 22/01/2027 | Mọi thứ trên GCP dừng | Quyết định trước 01/2027 (xem `de-xuat-giam-chi-phi-gcp.md`) |
+| GCP free trial | w3, Jenkins, GitLab, GCS, KMS | Tài khoản | 22/01/2027 | Không bấm Upgrade thì mọi thứ trên GCP dừng, gồm khoá KMS: Vault không unseal ở lần bật kế tiếp | Chốt tuần 04/01/2027: giữ hay rời GCP, và hướng cho seal của Vault (chuyển seal phải làm khi khoá KMS còn sống) |
 
 Ghi chú 13/11: hai PAT push (`jenkins-gce-ghcr`, `gitlab-gce-ghcr`) có scope `repo`, tức đọc ghi được mọi repo của tài khoản, kể cả `talos-gitops` mà Argo CD tự sync. Push GHCR chỉ cần `write:packages`. Lần gia hạn tới nên tạo token mới chỉ `write:packages` thay vì Regenerate.
 
