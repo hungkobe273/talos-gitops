@@ -1,6 +1,6 @@
 # Nâng CoreDNS 1.14.7 lên 1.15.0
 
-Lý do: `CVE-2026-37236` (grpc-gateway) trong coredns 1.14.7, ignore trong image-scan hết hạn 15/01/2027. Trạng thái: **chưa áp** (soạn 23/12/2026).
+Lý do: `CVE-2026-37236` (grpc-gateway) trong coredns 1.14.7, ignore trong image-scan hết hạn 15/01/2027. Trạng thái 23/12/2026: bước 1, 2, 4 xong (đổi image 09:09–09:10); bước 3 chờ áp.
 
 ## Đã kiểm 23/12
 
@@ -29,9 +29,9 @@ ssh kvm-host2 'date +%T; kubectl -n kube-system set image deploy/coredns coredns
 ssh kvm-host2 'cd ~/talos-gitops && git pull -q --rebase; date +%T; TALOSCONFIG=~/talos-kvm/talosconfig talosctl -n 10.10.10.11 patch mc --patch @talos/patches/coredns-image.yaml --mode=no-reboot --dry-run 2>&1 | grep -iE "^[+-].*coredns|image:|reboot|error"'
 ```
 
-Dry-run chỉ được thêm khối `coreDNS.image`, không yêu cầu reboot. Đúng thì chạy lại lệnh, bỏ `--dry-run`; sau đó chép machine config mới về `~/talos-kvm/` theo `talos/README.md`.
+Dry-run 23/12 chỉ thêm đúng dòng `image: ...v1.15.0` vào document `KubeCoreDNSConfig` (dạng cũ `.cluster.coreDNS` bị từ chối). Áp patch không đụng Deployment hay ConfigMap đang chạy: `manifest_apply.go` của Talos 1.14.7 bỏ qua object đã tồn tại, chỉ `upgrade-k8s` mới ghi lại. Đúng thì chạy lại lệnh, bỏ `--dry-run`; sau đó chép machine config mới về `~/talos-kvm/` theo `talos/README.md`.
 
-4. Bỏ `coredns` khỏi `paths` của ignore `CVE-2026-37236`, chờ image-scan 09:45 đạt.
+4. Bỏ ignore `CVE-2026-37236`, chờ image-scan 09:45 đạt.
 
 ## Đường lùi
 

@@ -1,5 +1,5 @@
 # 23/12: CoreDNS 1.15.0 (CVE-2026-37236). Talos 1.14.x ships 1.14.7; Talos 1.15 ships 1.15.0, drop this patch then.
-# Plan: docs/ke-hoach-nang-coredns-1150.md. Applies to cp1 only.
-cluster:
-  coreDNS:
-    image: registry.k8s.io/coredns/coredns:v1.15.0
+# Plan: docs/ke-hoach-nang-coredns-1150.md. Applies to cp1 only. The old .cluster.coreDNS form is rejected.
+apiVersion: v1alpha1
+kind: KubeCoreDNSConfig
+image: registry.k8s.io/coredns/coredns:v1.15.0

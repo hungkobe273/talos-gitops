@@ -119,10 +119,10 @@ push code (talos-demo-app)
 - Kyverno chỉ nhận image ký bằng khoá Jenkins; 2 bản, có PDB.
 - ZAP baseline quét bản preview trước khi chuyển traffic.
 - Quét image đang chạy hằng ngày: 22/12 10:52 55 image, **0 CVE CRITICAL** ngoài 6 mục bỏ qua có hạn, mỗi mục có lý do trong `platform/image-scan/image-scan.yaml`:
-  - grpc-gateway trong coredns 1.14.7, kube-state-metrics 2.20.0: tới **15/01/2027**, đã có bản vá để nâng;
+  - grpc-gateway (CVE-2026-37236): hết từ 23/12, đã nâng coredns 1.15.0 và kube-state-metrics 2.21.0;
   - samba trong image Longhorn (1.13.1 vẫn còn): tới 31/01/2027;
   - certifi, Go stdlib trong image MySQL: tới 31/01/2027;
-  - libexpat1, uv của Longhorn 1.13.0: bỏ sáng 23/12, khi image 1.13.0 không còn chạy.
+  - libexpat1, uv của Longhorn 1.13.0: đã bỏ sáng 23/12.
 
 **Secret**
 - Secret hạ tầng chỉ ở dạng SealedSecret; mỗi lần backup có mọi khoá giải mã.
@@ -249,7 +249,6 @@ push code (talos-demo-app)
 
 | Hạn | Việc | Làm gì khi tới hạn |
 |---|---|---|
-| 15/01/2027 | `CVE-2026-37236` (grpc-gateway) trong coredns 1.14.7, kube-state-metrics 2.20.0 | Nâng CoreDNS 1.15.0 (giữ rewrite `*.talos.internal`) và kube-state-metrics 2.21.0, rồi bỏ mục ignore |
 | 13/01/2027 | Token `ghcr-pull` | Tạo token mới, cập nhật Sealed Secret |
 | 22/01/2027 | Hết trial Google Cloud (300 USD) | Từ đây là tiền thật; xem lại w3, jenkins-1, GitLab, SonarQube |
 | 31/01/2027 | `SUSE-SU-2026:6029-1` (samba) trong image Longhorn 1.13.1 | Nâng khi có bản Longhorn vá; chưa có thì kiểm lại `/proc/*/maps` rồi xét gia hạn. libexpat1 và uv bỏ sáng 23/12 |
@@ -267,6 +266,6 @@ Số liệu lấy từ [ke-hoach-db-ha.md](ke-hoach-db-ha.md) (mục 7.7–7.11 
 | Thời gian đo được | Promote khi primary tắt sạch: gián đoạn ghi 15,3 s, RPO 0; primary chết đột ngột (force delete): khoảng 9,2 s, RPO 0 | R1 xoá master: khoảng 7 s, không mất ghi; R4 xoá cùng lúc 5 pod: Ready khoảng 43 s | Tay: đổi vai 0,9–4,0 s, ghi lại sau 1,6–9,4 s; tự động (`virsh destroy` primary): 32,1 s, primary cũ về SECONDARY sau 66 s | Xoá pod: Ready lại sau 94 s (62 s tắt êm, khoảng 30 s khởi động), dữ liệu còn | Xoá pod master: gián đoạn 7 s, không failover (pod tạo lại kịp); master treo (`DEBUG SLEEP`): failover 9 s |
 | RAM | Request 256Mi mỗi pod (22/12, trước 320Mi; p95 7 ngày 211 MiB) | Kế hoạch: redis 64 + 24 MiB mỗi pod, sentinel 24 MiB | 3 VM: 2560 + 2560 + 2304 MiB; chỉ chạy khi cụm tắt | Request 1 GiB (22/12, trước 2 GiB), limit 2,5 GiB; dùng tối đa 908 MiB trong 7 ngày gần như không tải | Request 48 MiB x 6 = 288 MiB (w3 0,66 lên khoảng 0,70) |
 | Bài học | Nhãn `db-role` mất khi pod tạo lại (Service primary không endpoint); `super_read_only` không đặt trong my.cnf | Sentinel trên cp1 không có PV local-path; thiếu quorum thì đúng là không failover (R3) | AG NONE không có trọng tài: primary chết bật lại gây split-brain; thứ tự OFFLINE trước force; Ubuntu 24.04 cần sửa gói (libldap, `resource-agents`); không có STONITH (lab) | Chỉ vừa w3 (w1, w2 thiếu RAM); w3 tắt ngoài giờ thì DB không chạy; SSMS cần `tcp:127.0.0.1,14331` | Redis 8.12 cần `cluster-bus-port-protected-mode no` hoặc TLS bus; `kill -STOP` không treo được PID 1; client phải dùng `-c` và hash tag |
-| Việc còn lại | M1, M2, bán đồng bộ; script gắn nhãn primary và alert `MySQLNoPrimary`; exporter | R4b; volume cho sentinel trên cp1 | Tách thời gian 32 s theo log Pacemaker, thử giảm `token` Corosync; fencing nếu làm thật | Không làm AG trên K8s (cần phần mềm thương mại); xem image-scan cho image Ubuntu | Đã gỡ khỏi cụm 21/12, manifest còn ở `platform/redis-cluster`; mất node (C2) cần 3 node đủ RAM |
+| Việc còn lại | M1, M2, bán đồng bộ (exporter, alert, tự gắn nhãn primary xong 23/12) | R4b; volume cho sentinel trên cp1 | Tách thời gian 32 s theo log Pacemaker, thử giảm `token` Corosync; fencing nếu làm thật | Không làm AG trên K8s (cần phần mềm thương mại); xem image-scan cho image Ubuntu | Đã gỡ khỏi cụm 21/12, manifest còn ở `platform/redis-cluster`; mất node (C2) cần 3 node đủ RAM |
 
 Nhận xét: failover tay nhanh nhất (vài giây) nhưng cần người và dễ split-brain; tự động chậm hơn (Sentinel 7 s, Redis Cluster 9 s, Pacemaker 32 s) nhưng không cần người. Giới hạn chung của lab là RAM (22/12 request w1 48 %, w2 64 %, nhưng phải chừa chỗ cho pod dồn về khi w3 mất) và một ổ HDD.
