@@ -434,7 +434,7 @@ Không HA, chỉ để cho thấy SQL Server chạy được trên Kubernetes c�
 | M2 xoá pod primary (23/12, `drill-restart.sh primary`) | Ghi gián đoạn 39,7 s, 38 lần lỗi, RPO 0, không GTID errant: tắt sạch 14 s, tạo lại và khởi động 22 s (Ready sau 36 s), watchdog gắn nhãn sau đó khoảng 3 s. Lần này may vì trùng nhịp 09:30 của watchdog (mỗi 3 phút); xấu nhất ước khoảng 3 phút 45 giây. Sau khi có service `talos-watchdog-mysql` (15 giây), đo lại 09:35: 37,7 s, nhãn về trước cả lúc pod Ready; xấu nhất ước dưới 1 phút |
 | M3b primary chết đột ngột (10/12, `drill-crash.sh`) | Gián đoạn ghi khoảng 9,2 s, RPO 0; force delete chưa phải crash thật |
 | Bán đồng bộ | Chưa làm |
-| Backup | `host2/bin/mysql-lab-backup.sh` 16:45 từ replica, vào gói offsite. Chưa diễn tập khôi phục |
+| Backup | `host2/bin/mysql-lab-backup.sh` 16:45 từ replica, vào gói offsite. Diễn tập khôi phục vào pod trống đạt 10/12 (`restore-drill.sh`); khôi phục đè lên primary đang có dữ liệu chưa có quy trình (dump mang `GTID_PURGED`, trùng GTID đang có) |
 | Redis Sentinel R1–R3 | R1 khoảng 7 s không mất ghi; R2 master cũ tự làm replica; R3 thiếu quorum không failover. Đang scale 0 |
 | Exporter, alert MySQL | 23/12: `platform/mysql/exporter.yaml`, `prometheusrule.yaml` (đã chạy; thử `MySQLReplicaStopped` tới Telegram đạt) |
 
