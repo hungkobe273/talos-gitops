@@ -6,3 +6,5 @@ resources:
   - configmap.yaml
   - service.yaml
   - statefulset.yaml
+  - exporter.yaml
+  - prometheusrule.yaml

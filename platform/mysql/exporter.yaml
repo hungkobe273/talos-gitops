@@ -1,0 +1,113 @@
+# mysqld_exporter in multi-target mode: one small pod probes both MySQL pods over /probe, so adding it
+# did not restart MySQL (a sidecar would). Metrics use instance="mysql-0" / "mysql-1".
+# MySQL user "exporter" (PROCESS, REPLICATION CLIENT) is created by exporter-user.sh; its password is the key
+# "exporter" of Vault kv/mysql/mysql (platform/vault/mysql-exporter-secret.sh).
+# No toleration for cloud=gcp: stays next to MySQL on w1/w2.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysqld-exporter
+data:
+  # The exporter expands the variable itself; the password is only in the pod environment.
+  my.cnf: |
+    [client]
+    user = exporter
+    password = ${MYSQLD_EXPORTER_PASSWORD}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysqld-exporter
+  labels:
+    app: mysqld-exporter
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: mysqld-exporter
+  template:
+    metadata:
+      labels:
+        app: mysqld-exporter
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: exporter
+          image: quay.io/prometheus/mysqld-exporter:v0.21.0
+          args:
+            - --config.my-cnf=/etc/exporter/my.cnf
+          env:
+            - name: MYSQLD_EXPORTER_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: mysql-secrets, key: exporter}
+          ports:
+            - {name: metrics, containerPort: 9104}
+          resources:
+            requests: {cpu: 5m, memory: 24Mi}
+            limits: {memory: 64Mi}
+          readinessProbe:
+            tcpSocket: {port: metrics}
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/exporter, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: mysqld-exporter}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysqld-exporter
+  labels:
+    app: mysqld-exporter
+spec:
+  selector:
+    app: mysqld-exporter
+  ports:
+    - {name: metrics, port: 9104, targetPort: metrics}
+---
+# The cluster Prometheus selects Probes by label release=kps (probeSelector default of the chart).
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: mysql
+  labels:
+    release: kps
+spec:
+  jobName: mysql
+  interval: 30s
+  scrapeTimeout: 10s
+  prober:
+    url: mysqld-exporter.mysql.svc:9104
+    path: /probe
+  # ~1200 series per pod otherwise; keep what the alerts and a basic dashboard need.
+  metricRelabelings:
+    - sourceLabels: [__name__]
+      regex: mysql_up|mysql_exporter_.*|mysql_slave_status_.*|mysql_global_variables_(super_read_only|read_only|max_connections|innodb_buffer_pool_size)|mysql_global_status_(uptime|queries|questions|slow_queries|connections|aborted_connects|max_used_connections|threads_connected|threads_running|bytes_received|bytes_sent|commands_total|innodb_row_lock_time|buffer_pool_.*)
+      action: keep
+  # Three collectors are enough for the alerts; the rest adds series without use here.
+  params:
+    - name: collect[]
+      values: [global_status, global_variables, slave_status]
+  targets:
+    staticConfig:
+      static:
+        - mysql-0.mysql-headless.mysql.svc.cluster.local:3306
+        - mysql-1.mysql-headless.mysql.svc.cluster.local:3306
+      labels:
+        namespace: mysql
+      relabelingConfigs:
+        - sourceLabels: [__param_target]
+          regex: (mysql-\d+)\..*
+          targetLabel: instance

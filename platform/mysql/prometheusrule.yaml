@@ -1,0 +1,69 @@
+# Cảnh báo MySQL primary-replica (ke-hoach-db-ha.md B5), gửi Telegram qua Alertmanager như các rule khác.
+# Ân hạn 20 phút sau khi cp1 boot (cùng cách platform/redis/prometheusrule.yaml) để khởi động lạnh không báo giả.
+# Scale StatefulSet mysql về 0 (nhường RAM cho Redis) thì không rule nào báo.
+# Thử: STOP REPLICA trên replica -> MySQLReplicaStopped sau 5 phút; bỏ nhãn db-role -> MySQLNoPrimary sau 5 phút
+#      (watchdog trên host2 tự gắn lại nhãn sau tối đa khoảng 3 phút, nên muốn thử phải tạm dừng watchdog).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: mysql
+spec:
+  groups:
+    - name: mysql
+      rules:
+        - alert: MySQLNoPrimary
+          # Service mysql-primary không có endpoint Ready: mất nhãn db-role (pod tạo lại) hoặc primary chết.
+          expr: |
+            (count(kube_endpointslice_endpoints{namespace="mysql",endpointslice=~"mysql-primary-.*",ready="true"}) or on () vector(0)) == 0
+            and on () (max(kube_statefulset_replicas{namespace="mysql",statefulset="mysql"}) > 0)
+            and on () (time() - max(node_boot_time_seconds{instance="10.10.10.11:9100"})) > 1200
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Service mysql-primary không có endpoint 5 phút, client không ghi được.
+            description: 'Kiểm: kubectl -n mysql get pod -L db-role. Pod còn sống, chỉ mất nhãn: watchdog host2 tự gắn (mysql_label). Primary chết: platform/mysql/promote.sh <replica>.'
+        - alert: MySQLMultiplePrimaries
+          # Hai pod cùng cho ghi: primary cũ quay lại sau failover mà chưa thành replica.
+          expr: |
+            count(mysql_global_variables_super_read_only{namespace="mysql"} == 0) > 1
+            and on () (time() - max(node_boot_time_seconds{instance="10.10.10.11:9100"})) > 1200
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: Có {{ $value }} pod MySQL cùng cho ghi.
+            description: 'Đưa primary cũ về replica: platform/mysql/replicate.sh <primary> <pod cũ>.'
+        - alert: MySQLDown
+          expr: |
+            (mysql_up{namespace="mysql"} == 0 or up{namespace="mysql",job="mysql"} == 0)
+            and on () (max(kube_statefulset_replicas{namespace="mysql",statefulset="mysql"}) > 0)
+            and on () (time() - max(node_boot_time_seconds{instance="10.10.10.11:9100"})) > 1200
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: MySQL {{ $labels.instance }} không phản hồi exporter 5 phút.
+            description: 'Kiểm: kubectl -n mysql get pods -o wide; log deploy/mysqld-exporter.'
+        - alert: MySQLReplicaStopped
+          # Cả hai pod sống nhưng không có replica nào chạy đủ hai luồng IO và SQL (dừng, lỗi, hoặc chưa cấu hình).
+          expr: |
+            (sum(mysql_slave_status_replica_io_running{namespace="mysql"} * mysql_slave_status_replica_sql_running{namespace="mysql"}) or on () vector(0)) < 1
+            and on () (sum(mysql_up{namespace="mysql"}) >= 2)
+            and on () (time() - max(node_boot_time_seconds{instance="10.10.10.11:9100"})) > 1200
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: MySQL không có replica nào đang nhân bản 5 phút.
+            description: 'Kiểm Last_IO_Error, Last_SQL_Error: SHOW REPLICA STATUS trên replica. Mất primary lúc này sẽ mất dữ liệu.'
+        - alert: MySQLReplicaLag
+          expr: |
+            mysql_slave_status_seconds_behind_source{namespace="mysql"} > 60
+            and on () (time() - max(node_boot_time_seconds{instance="10.10.10.11:9100"})) > 1200
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: MySQL {{ $labels.instance }} trễ {{ $value }} s so với primary.
+            description: 'Thường do HDD nghẽn hoặc giao dịch lớn. Kiểm PSI io và SHOW REPLICA STATUS.'

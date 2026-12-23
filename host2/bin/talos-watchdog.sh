@@ -6,6 +6,7 @@
 # 09/11: bo kiem tra NFS (go NFS cung Harbor); srv_disk nay do dia chua VM.
 # 10/11: eso_kick (moi 120 s) - annotate ClusterSecretStore khi Vault da len ma store van loi (ESO backoff toi ~16 phut),
 #        roi annotate force-sync cho ExternalSecret chua Ready khi store da Ready.
+# 23/12: mysql_label - gan lai nhan db-role=primary khi ca hai pod MySQL mat nhan.
 #
 # Kiem tra moi lan chay: Internet cua host2, PSI io, 3 VM running, dung luong dia chua VM
 # (/var/lib/libvirt/images), kube-apiserver /readyz, so node Ready,
@@ -425,6 +426,41 @@ eso_kick() {
   done
 }
 
+# 23/12: nhan db-role=primary (Service mysql-primary) nam tren pod nen mat khi pod tao lai (22/12 sync mysql, ca hai pod
+# mat nhan, khong ghi duoc qua Service toi sang 23/12). Khi KHONG pod nao co nhan thi gan lai cho primary.
+# Chi gan khi chac chan: ca 2 pod tra loi, dung 1 pod cho ghi va khong phai replica, pod kia read-only va la replica.
+# Con lai (thieu pod, 2 pod cung cho ghi sau failover) thi khong doan, de alert MySQLNoPrimary/MySQLMultiplePrimaries bao.
+#   mysql_label_decide "<pod> <super_read_only> <co replica status 0|1>" ... -> in ten primary, tra 1 neu khong chac
+mysql_label_decide() {
+  local row pod ro rep pri="" npri=0 nrep=0
+  for row in "$@"; do
+    read -r pod ro rep <<<"$row"
+    if [[ $ro == 0 && $rep == 0 ]]; then pri=$pod; npri=$((npri+1)); fi
+    if [[ $ro == 1 && $rep == 1 ]]; then nrep=$((nrep+1)); fi
+  done
+  (( $# == 2 && npri == 1 && nrep == 1 )) && { echo "$pri"; return 0; }
+  return 1
+}
+mysql_label() {
+  local want have p out rows=() pri
+  want=$(kk -n mysql get sts mysql -o jsonpath='{.spec.replicas}' 2>/dev/null) || return 0
+  [[ $want == 2 ]] || return 0
+  have=$(kk -n mysql get pod -l app=mysql,db-role=primary -o name 2>/dev/null) || return 0
+  [[ -z $have ]] || return 0
+  for p in mysql-0 mysql-1; do
+    out=$(timeout 15 kubectl --cache-dir "$STATE/kube-cache" -n mysql exec "$p" -c mysql -- sh -c \
+      'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; ro=$(mysql -uroot -Nse "SELECT @@super_read_only") || exit 1
+       st=$(mysql -uroot -e "SHOW REPLICA STATUS\G") || exit 1
+       case $st in *Source_Host:*) echo "$ro 1" ;; *) echo "$ro 0" ;; esac' 2>/dev/null) \
+      || { log "mysql_label: $p khong tra loi, chua gan nhan"; return 0; }
+    rows+=("$p $out")
+  done
+  pri=$(mysql_label_decide "${rows[@]}") || { log "mysql_label: khong ro primary (${rows[*]}), khong gan nhan"; return 0; }
+  if [[ $DRY_RUN == 1 ]]; then log "DRY_RUN: se gan db-role=primary cho $pri"; return 0; fi
+  kk -n mysql label pod "$pri" db-role=primary >/dev/null \
+    && notify "Da gan lai nhan db-role=primary cho mysql/$pri (pod tao lai nen mat nhan); Service mysql-primary ghi duoc lai"
+}
+
 # --- Chay ---------------------------------------------------------------------------------
 mkdir -p "$STATE/kube-cache"
 
@@ -479,6 +515,7 @@ if run_check api chk_api; then
   oos_reconcile apply || true
   w3_oos_reconcile apply || true
   stale_rs_pods || true
+  mysql_label || true
   run_check paused chk_paused || true
   run_check prometheus chk_prometheus || true
   run_check grafana_dash chk_grafana_dash || true
