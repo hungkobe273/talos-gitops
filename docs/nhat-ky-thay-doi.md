@@ -22,6 +22,7 @@ Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đâ
 | image-scan tự động 09:45 (`image-scan-29966565`): Complete sau 8m30s, 56 image, `critical_images=0`, lượt đầu không còn ignore libexpat1, uv và `CVE-2026-37236`. 09:53 chỉ còn `Watchdog` firing, `KubeMemoryOvercommit` pending; `WorkerMemoryRequestsHigh` (pending 09:09) đã tự hết | Việc 1, Việc 3 | – |
 | Audit cụm 13:35–13:43 (phần đầu 10:14–10:35), chỉ đọc, không đổi gì trên cụm: 12 mảng, mỗi phát hiện 2 lượt phản biện độc lập. Không có mục high. Báo cáo chi tiết giữ ở ghi chú riêng, không đưa vào repo public | Rà định kỳ, lần trước 10–12/11 | – |
 | `platform/mysql/restore-drill.sh`: chuyển sang bash + `pipefail`, tự kết luận PASS/FAIL, so số dòng, id, ts và checksum của `lab.t` tới id lớn nhất trong dump, tự tìm primary theo nhãn, Ctrl-C cũng dọn namespace, chờ namespace cũ xoá hết. Đã thử 4 trường hợp với kubectl giả (khớp, lệch, nạp lỗi, bảng rỗng); chưa chạy thật. Gọi bằng `bash`, không phải `sh` | Bản cũ thoát 0 dù nạp lỗi và báo lệch khi DB ghi thêm sau lúc dump | (commit này) |
+| **MySQL diễn tập khôi phục lần 2: PASS** (Hưng chạy 13:47:32–13:49:28, bản `restore-drill.sh` mới): dump 13:47 từ mysql-1 (840K) nạp vào pod tạm; mysqld sẵn sàng sau 86 s, nạp 16 s, tổng khoảng 2 phút. 530/530 dòng, checksum và GTID khớp primary. Namespace `mysql-restore` đã xoá, hai pod MySQL không restart | Kiểm lại backup sau B5 và script mới. Chỉ chứng minh nạp được vào pod trống | (commit này) |
 
 ## 22/12/2026
 
