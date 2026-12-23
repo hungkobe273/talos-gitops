@@ -4,6 +4,16 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 23/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| Khởi động lạnh 23/12, lần đầu với Longhorn 1.13.1: host2 boot 08:30, 08:34 cả 4 node Ready, 08:40 `talos-cluster-resume` trả Grafana và Vault, 08:42 3 volume Longhorn `healthy`, Vault unsealed (watchdog annotate, store ESO Valid 08:43), 08:49 không còn pod nào chưa Ready ngoài pod kube-state-metrics `Error` cũ. MySQL: mysql-0 `super_read_only=0`, mysql-1 `=1`, IO/SQL Yes, trễ 0. Sentinel: master redis-0, ckquorum OK 3. mssql-0 Ready trên w3. CoreDNS còn rewrite. Không container nào OOMKilled sau khi hạ request 22/12 (các mã 137 là lúc tắt cụm). **Grafana**: startup probe 5 phút không đủ khi HDD nghẽn (PSI io full 300 s khoảng 26 %), container bị giết 1 lần 08:46, Ready 08:49. **mysql**: cả hai pod mất nhãn `db-role` từ lần sync 22/12 11:48 (pod tạo lại), Service `mysql-primary` không có endpoint tới sáng nay, không alert nào báo | Việc 1 | – |
+| image-scan: bỏ ignore `SUSE-SU-2026:4619-1` (libexpat1) và `GHSA-hq85-5cpj-mr62` (uv). Đã xác nhận 08:35: engine image duy nhất là v1.13.1 (deployed), 2 instance-manager đều v1.13.1, không pod nào (kể cả đã dừng) hay DaemonSet/Deployment nào trong longhorn-system còn 1.13.0. Khôi phục: `git revert` | Longhorn 1.13.0 đã hết | c918a23 |
+| MySQL B5, **manifest đã push, chưa sync** (app `mysql` sync tay): `mysqld-exporter` v0.21.0 (1 pod, request 24Mi, đọc cả hai MySQL qua `/probe` nên MySQL không restart), Probe giữ khoảng 218/968 series mỗi pod, alert `MySQLNoPrimary`, `MySQLMultiplePrimaries`, `MySQLDown`, `MySQLReplicaStopped`, `MySQLReplicaLag`. Mật khẩu: khoá `exporter` trong Vault `kv/mysql/mysql` (`mysql-exporter-secret.sh`), user MySQL tạo bằng `exporter-user.sh`. trivy 0.76.1: 0 CRITICAL. Thử trên laptop với mysql 8.4.13: 3 collector đạt, đọc được trạng thái replica. Watchdog host2 thêm `mysql_label`: khi không pod nào có `db-role=primary` thì gắn lại, chỉ khi đúng 1 pod cho ghi và pod kia là replica read-only; DRY_RUN trên cụm 08:42 chọn đúng mysql-0. **Bản trên host2 chưa cập nhật** | Việc 2 | b0df090 |
+| kube-state-metrics 2.20.0 lên 2.21.0 bằng `image.tag` trong values (chart 92.2.0 mặc định 2.20.0; chart KSM 9.2.0 mới kèm 2.21.0). Kiểm trước: 0 CRITICAL, cụm chỉ dùng cờ `--port`, `--resources`; không rule nào trong Prometheus hay repo dùng metric bị đổi nhãn. Khôi phục: xoá `image.tag` | CVE-2026-37236, ignore hết hạn 15/01/2027 | 124ee49 |
+| Kế hoạch CoreDNS 1.15.0: `docs/ke-hoach-nang-coredns-1150.md`, patch `talos/patches/coredns-image.yaml`. **Chưa áp**. Talos 1.14.9 vẫn kèm CoreDNS 1.14.7 nên nâng Talos không giải được | CVE-2026-37236 | 124ee49 |
+
 ## 22/12/2026
 
 | Thay đổi | Lý do | Commit |

@@ -433,12 +433,12 @@ Không HA, chỉ để cho thấy SQL Server chạy được trên Kubernetes c�
 | M1, M2, bán đồng bộ, primary chết đột ngột | Chưa làm |
 | Backup | `host2/bin/mysql-lab-backup.sh` 16:45 từ replica, vào gói offsite. Chưa diễn tập khôi phục |
 | Redis Sentinel R1–R3 | R1 khoảng 7 s không mất ghi; R2 master cũ tự làm replica; R3 thiếu quorum không failover. Đang scale 0 |
-| Exporter, alert MySQL | Chưa làm (B5) |
+| Exporter, alert MySQL | 23/12: `platform/mysql/exporter.yaml`, `prometheusrule.yaml` (đã push, xem nhật ký 23/12 về lúc sync) |
 
 Khác kế hoạch và việc sau:
 
 - `super_read_only` không đặt trong my.cnf (chặn entrypoint lần khởi tạo đầu); replica bật bằng `SET PERSIST`, giữ qua khởi động lại.
-- Nhãn `db-role` mất khi pod tạo lại (đã thấy lúc scale 0 rồi 2): sau khởi động lạnh Service `mysql-primary` không có endpoint tới khi gắn tay. Việc sau: script gắn nhãn cho pod có `super_read_only=0` (chạy trong resume hoặc watchdog) và alert `MySQLNoPrimary`.
+- Nhãn `db-role` mất khi pod tạo lại (đã thấy lúc scale 0 rồi 2): sau khởi động lạnh Service `mysql-primary` không có endpoint tới khi gắn tay. 23/12: `mysql_label` trong watchdog host2 tự gắn lại, alert `MySQLNoPrimary` báo khi quá 5 phút.
 - cp1 không có volume local-path (`/var/mnt` chỉ đọc): sentinel trên cp1 dùng emptyDir. Muốn sentinel giữ trạng thái phải thêm user volume cho cp1 trong machine config Talos. Hiện phải gỡ hoặc scale 0 Redis trước khi tắt cụm.
 - Image `mysql:8.4.13-oraclelinux9` có 2 CVE critical (image-scan 09/12): quét `8.4.13.1` trên laptop rồi đổi tag; lần sau quét Trivy trước khi commit như mục 4.1.
 - RAM: MySQL và Redis cùng lúc làm w1 còn khoảng 356 MiB request; hôm nay chạy luân phiên.
