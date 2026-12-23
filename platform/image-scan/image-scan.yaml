@@ -61,15 +61,9 @@ data:
   # Add/extend only with a reason and a date; log it in docs/nhat-ky-thay-doi.md.
   trivyignore.yaml: |
     vulnerabilities:
-      - id: SUSE-SU-2026:4619-1
-        statement: "libexpat1 in Longhorn v1.13.0 images (5). No Longhorn 1.13.1 yet (checked 13/11); upgrade when released. Rechecked 27/11: still none; /proc/*/maps 25/11: no process loads libexpat. Extended to 31/12. Rechecked 09/12: latest 1.12.2 and 1.10.5, no 1.13.1 or rc; /proc/*/maps in every Longhorn container: none loads libexpat. Extended to 31/01/2027."
-        expired_at: 2027-01-31
-      - id: GHSA-hq85-5cpj-mr62
-        statement: "uv in longhorn-instance-manager v1.13.0. Same as above; uv is not in PATH and never runs. Extended to 31/12. Rechecked 09/12: uv only in the image, not in PATH, no process maps it. Extended to 31/01/2027."
-        expired_at: 2027-01-31
       - id: SUSE-SU-2026:6029-1
         purls: ["pkg:rpm/suse/libldb2", "pkg:rpm/suse/samba-client-libs"]
-        statement: "samba libs (libldb2, samba-client-libs 4.21.10 git.533) in Longhorn v1.13.0 engine, instance-manager, manager; first flagged 21/12 by a newer trivy DB. Longhorn v1.13.1 (images pushed 14/12) still ships the same version (trivy 0.76.1 22/12), so upgrading does not fix it. /proc/*/maps 22/12 in every Running longhorn-manager, instance-manager, engine-image container: nothing loads libldb or samba. Scoped by purl so other packages still fail. Recheck when Longhorn 1.13.2 or a rebuilt 1.13.1 appears."
+        statement: "samba libs (libldb2, samba-client-libs 4.21.10 git.533) in Longhorn v1.13.1 engine, instance-manager, manager (1.13.0 had the same); first flagged 21/12 by a newer trivy DB. /proc/*/maps 22/12 in every Running longhorn-manager, instance-manager, engine-image container: nothing loads libldb or samba. Scoped by purl so other packages still fail. Recheck when Longhorn 1.13.2 or a rebuilt 1.13.1 appears."
         expired_at: 2027-01-31
       - id: CVE-2026-37236
         paths: ["coredns", "kube-state-metrics"]
