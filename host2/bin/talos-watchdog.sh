@@ -9,6 +9,7 @@
 # 23/12: mysql_label - gan lai nhan db-role=primary khi ca hai pod MySQL mat nhan.
 # 23/12: tham so mysql-label-loop - chi lap mysql_label moi 15 giay (talos-watchdog-mysql.service). Sau khi cai ban moi cua
 #        file nay phai restart service do; lan chay 3 phut van goi mysql_label de du phong.
+# 23/12: disk_health - SMART cua o chua VM, doc tu udisks2 (audit #15).
 #
 # Kiem tra moi lan chay: Internet cua host2, PSI io, 3 VM running, dung luong dia chua VM
 # (/var/lib/libvirt/images), kube-apiserver /readyz, so node Ready,
@@ -28,7 +29,7 @@
 # File dieu khien trong $STATE_DIRECTORY (user ngochung tu tao/xoa, khong can sudo):
 #   pause-until     so epoch; truoc thoi diem do script bo qua moi kiem tra
 #   force-test      co file -> gui 1 tin thu roi xoa file
-#   simulate-fail   moi dong 1 ten kiem tra (internet, psi_io, vms, srv_disk, backup_age, api, nodes, paused,
+#   simulate-fail   moi dong 1 ten kiem tra (internet, psi_io, vms, srv_disk, disk_health, backup_age, api, nodes, paused,
 #                   prometheus, grafana_dash, alertmanager, pipeline, w3_tunnel) -> coi nhu loi, de thu ma khong dong vao cum
 #
 # Khong bao gio dung `set -x`: token Telegram nam trong bien cuc bo cua tg_send.
@@ -186,6 +187,55 @@ chk_srv_disk() {
   [[ -n $p ]] || { echo "khong doc duoc df $DISK_DIR"; return 1; }
   if (( p < SRV_DISK_MAX )); then echo "$DISK_DIR dung ${p}%"; return 0; fi
   echo "$DISK_DIR dung ${p}% (nguong ${SRV_DISK_MAX}%): dia qcow2 cua VM sap day"; return 1
+}
+
+# 23/12: SMART cua o chua DISK_DIR (HDD duy nhat, da chay ~59.700 gio). udisks2 tu doc SMART ~10 phut/lan va giu san, o day
+# chi hoi qua D-Bus: khong can sudo, khong cham dia. Bao khi: SMART/thuoc tinh loi, self-test loi, bad sector (5, 197, 198)
+# hoac loi cap (199) TANG so voi moc, hoac so lieu qua cu. Moc: $STATE/disk-smart-<o>, tao lan dau (5/197/198 = 0, 199 =
+# so hien tai); thay o thi tu co moc moi. Da xem va chap nhan so moi thi sua file moc, vd: 5=8 197=0 198=0 199=2
+DISK_SMART_STALE="${WATCHDOG_DISK_SMART_STALE:-7200}"
+chk_disk_health() {
+  local ud=org.freedesktop.UDisks2 root=/org/freedesktop/UDisks2 src drv props attrs
+  src=$(findmnt -nro SOURCE -T "$DISK_DIR" 2>/dev/null) || { echo "khong ro o chua $DISK_DIR"; return 1; }
+  drv=$(busctl --timeout=15 --json=short get-property $ud "$root/block_devices/${src##*/}" $ud.Block Drive 2>/dev/null | jq -r .data)
+  [[ $drv == "$root"/drives/* ]] || { echo "udisks2 khong cho biet o cua $src (systemctl status udisks2)"; return 1; }
+  props=$(busctl --timeout=15 --json=short call $ud "$drv" org.freedesktop.DBus.Properties GetAll s $ud.Drive.Ata 2>&1) \
+    || { echo "khong doc duoc SMART cua ${drv##*/}: $(one_line <<<"$props")"; return 1; }
+  attrs=$(busctl --timeout=15 --json=short call $ud "$drv" $ud.Drive.Ata SmartGetAttributes 'a{sv}' 0 2>&1) \
+    || { echo "khong doc duoc thuoc tinh SMART cua ${drv##*/}: $(one_line <<<"$attrs")"; return 1; }
+  PROPS=$props ATTRS=$attrs python3 - "$STATE/disk-smart-${drv##*/}" "$now" "$DISK_SMART_STALE" <<'PY'
+import json, os, sys
+base_file, now, stale = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+p = {k: v["data"] for k, v in json.loads(os.environ["PROPS"])["data"][0].items()}
+raw = {a[0]: a[6] for a in json.loads(os.environ["ATTRS"])["data"][0]}
+names = {5: "reallocated", 197: "pending", 198: "uncorrectable", 199: "crc-cap"}
+if not (p["SmartSupported"] and p["SmartEnabled"]):
+    print("SMART dang tat hoac o khong ho tro"); sys.exit(1)
+cur = {i: raw[i] for i in names if i in raw}
+if os.path.exists(base_file):
+    base = {int(k): int(v) for k, v in (x.split("=") for x in open(base_file).read().split())}
+else:
+    base = {i: (v if i == 199 else 0) for i, v in cur.items()}
+    with open(base_file, "w") as f:
+        f.write(" ".join("%d=%d" % x for x in base.items()) + "\n")
+bad = []
+if p["SmartFailing"]:
+    bad.append("SMART bao O SAP HONG")
+if p["SmartNumAttributesFailing"] > 0:
+    bad.append("%d thuoc tinh duoi nguong" % p["SmartNumAttributesFailing"])
+if p["SmartSelftestStatus"].startswith("error") or p["SmartSelftestStatus"] == "fatal":
+    bad.append("self-test: " + p["SmartSelftestStatus"])
+bad += ["%s %d (moc %d)" % (names[i], v, base.get(i, 0)) for i, v in cur.items() if v > base.get(i, 0)]
+if bad:
+    bad.append("kiem backup ngoai may, chuan bi thay o (chi crc-cap tang: kiem cap SATA)")
+age = now - p["SmartUpdated"]
+if age > stale:
+    bad.append("so lieu SMART cu %d phut, kiem systemctl status udisks2" % (age // 60))
+if bad:
+    print("; ".join(bad)); sys.exit(1)
+print("SMART tot, %d gio, %.0f do C, " % (p["SmartPowerOnSeconds"] // 3600, p["SmartTemperature"] - 273.15)
+      + " ".join("%s=%d" % (names[i], v) for i, v in cur.items()))
+PY
 }
 
 # Chi kiem khi cp1 dang chay (cum tat thi khong co gi moi de backup). Sau ngay nghi (cum khong bat) se bao 1 lan
@@ -530,6 +580,7 @@ fi
 run_check psi_io chk_psi_io || true
 run_check vms chk_vms || true
 run_check srv_disk chk_srv_disk || true
+run_check disk_health chk_disk_health || true
 run_check backup_age chk_backup_age || true
 
 # Moi kiem tra Kubernetes phu thuoc apiserver: API chet thi chi bao 1 tin, cac muc sau giu nguyen trang thai

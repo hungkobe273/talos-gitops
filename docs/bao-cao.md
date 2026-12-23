@@ -239,7 +239,7 @@ push code (talos-demo-app)
 
 - **Một ổ HDD cho cả cụm:** etcd chậm khi khởi động lạnh hoặc rollout lớn.
 - **Một control plane:** mất cp1 là mất API; etcd 1 member.
-- **Một máy vật lý:** ổ đĩa đã chạy khoảng 59.500 giờ; backup đã có bản ngoài máy.
+- **Một máy vật lý:** ổ đĩa đã chạy khoảng 59.700 giờ (23/12, SMART chưa có lỗi; watchdog kiểm `disk_health`); backup đã có bản ngoài máy.
 - **Phụ thuộc Internet qua portal công ty:** mất mạng thì Vault không unseal, Keycloak không vào DB, Argo CD không đọc Git.
 - **w3 phụ thuộc đường hầm qua jenkins-1:** jenkins-1 tắt hoặc tunnel rớt là w3 mất kết nối. Prometheus ghim trên w3 nên không có metric khi w3 mất; khi đó pod ưu tiên w3 dồn về w1/w2. Sau khi hạ request 22/12, tính theo request thì phần còn lại vừa sát: 22/12 dư khoảng 100 MiB, tính lại 23/12 thiếu khoảng 64 MiB, nên vài pod phụ (ưu tiên 0) có thể Pending; nhóm `talos-core` vẫn đủ chỗ.
 - **Volume Longhorn chưa có nơi backup riêng:** Vault có snapshot hằng ngày, Grafana chỉ có 2 bản sao trên cùng ổ HDD (dashboard dựng lại từ Git). Longhorn không hỗ trợ hạ phiên bản.
