@@ -433,7 +433,7 @@ Không HA, chỉ để cho thấy SQL Server chạy được trên Kubernetes c�
 | M1, M2, bán đồng bộ, primary chết đột ngột | Chưa làm |
 | Backup | `host2/bin/mysql-lab-backup.sh` 16:45 từ replica, vào gói offsite. Chưa diễn tập khôi phục |
 | Redis Sentinel R1–R3 | R1 khoảng 7 s không mất ghi; R2 master cũ tự làm replica; R3 thiếu quorum không failover. Đang scale 0 |
-| Exporter, alert MySQL | 23/12: `platform/mysql/exporter.yaml`, `prometheusrule.yaml` (đã chạy; chưa thử cho alert bắn thật) |
+| Exporter, alert MySQL | 23/12: `platform/mysql/exporter.yaml`, `prometheusrule.yaml` (đã chạy; thử `MySQLReplicaStopped` tới Telegram đạt) |
 
 Khác kế hoạch và việc sau:
 
