@@ -1,6 +1,6 @@
 # Nâng CoreDNS 1.14.7 lên 1.15.0
 
-Lý do: `CVE-2026-37236` (grpc-gateway) trong coredns 1.14.7, ignore trong image-scan hết hạn 15/01/2027. Trạng thái 23/12/2026: xong cả 4 bước (đổi image 09:09–09:10, machine config cp1 09:15); chờ image-scan 09:45 xác nhận.
+Lý do: `CVE-2026-37236` (grpc-gateway) trong coredns 1.14.7, ignore trong image-scan hết hạn 15/01/2027. Trạng thái 23/12/2026: xong cả 4 bước (đổi image 09:09–09:10, machine config cp1 09:15); image-scan 09:45 đạt, `critical_images=0`.
 
 ## Đã kiểm 23/12
 
