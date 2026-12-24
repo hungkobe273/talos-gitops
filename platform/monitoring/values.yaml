@@ -261,6 +261,18 @@ grafana:
   sidecar:
     dashboards:
       resource: configmap
+      # 24/12: native sidecar that must finish its first sync before Grafana starts. As a normal container it wrote the
+      # files 24 s after Grafana had begun provisioning (cold start 24/12): Grafana saw an empty folder, deleted the
+      # dashboards, created them again and lost the Viewer permission of one of them to "database is locked".
+      initDashboards: true
+      restartPolicy: Always
+      startupProbe:
+        httpGet:
+          path: /healthz
+          port: 8081
+        periodSeconds: 5
+        timeoutSeconds: 5
+        failureThreshold: 100   # 500 s; the first sync took 190 s on the 24/12 cold start
     datasources:
       resource: configmap
     # 10/11: pinned 2.14.3 (chart default 2.14.1 had certifi GHSA-6q48-6c7w-9gw2 CRITICAL in image-scan,
