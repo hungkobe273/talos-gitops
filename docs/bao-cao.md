@@ -155,7 +155,7 @@ push code (talos-demo-app)
   1. backup nếu chưa có lần thành công trong 30 phút gần nhất, lỗi thì không tắt;
   2. thu Grafana, Vault về 0 để Longhorn tách volume sạch;
   3. tắt w3, rồi cp1, w1, w2; thêm `--poweroff` thì tắt cả host2.
-- Từ 16/12 cụm tự tắt 16:50 T2–T6 (báo Telegram 16:35), host2 vẫn chạy.
+- Từ 16/12 cụm tự tắt 16:50 T2–T6 (báo Telegram 16:35). Từ 25/12 (sau khi cài bản mới) host2 cũng tự tắt 5 phút sau khi cụm tắt xong; giữ host2 chạy trong ngày bằng `~/talos-kvm/.keep-host2`, còn VM nào bật thì không tắt.
 
 **Backup**
 

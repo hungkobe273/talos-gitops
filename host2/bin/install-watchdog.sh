@@ -1,13 +1,13 @@
 #!/bin/sh
 # Cai talos-watchdog.sh, talos-cluster-stop.sh, talos-cluster-resume.sh (dung chung dau planned-stop, 24/12),
-# mysql-lab-backup.sh (ghi ket qua cho muc mysql_backup) va unit
+# talos-cluster-autostop.sh, mysql-lab-backup.sh (ghi ket qua cho muc mysql_backup) va unit
 # talos-watchdog-mysql.service tu repo len host2 (chay tren host2, hoi sudo):
 #   sh ~/talos-gitops/host2/bin/install-watchdog.sh
 # Chat id khong nam trong repo public: lay tu talos-watchdog.service dang cai. Khong dung toi unit/timer 3 phut.
 # Go: sudo systemctl disable --now talos-watchdog-mysql.service; cp -p ban .bak trong ~/talos-kvm ve ~/bin
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd); u=talos-watchdog-mysql.service
-files="talos-watchdog.sh talos-cluster-stop.sh talos-cluster-resume.sh mysql-lab-backup.sh"
+files="talos-watchdog.sh talos-cluster-stop.sh talos-cluster-resume.sh talos-cluster-autostop.sh mysql-lab-backup.sh"
 for f in $files; do bash -n "$repo/bin/$f"; done
 chat=$(sed -n 's/^Environment=TG_CHAT_ID=//p' /etc/systemd/system/talos-watchdog.service)
 case $chat in ''|*[!0-9-]*) echo "khong doc duoc TG_CHAT_ID tu talos-watchdog.service"; exit 1 ;; esac
