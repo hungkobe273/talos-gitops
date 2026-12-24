@@ -1,6 +1,6 @@
 # Khôi phục MySQL lab
 
-Soạn 24/12/2026. Trạng thái: script đã thử trên laptop (cặp MySQL 8.4.13 bằng Docker), **chưa diễn tập trên cụm**.
+Soạn 24/12/2026. Trạng thái: mục 1 đã diễn tập trên cụm 24/12, PASS (`DELETE` sai 50 dòng, lấy lại đủ kể cả 2 dòng ghi sau dump). Mục 2 mới thử trên laptop (cặp MySQL 8.4.13 bằng Docker).
 
 ## Chọn cách nào
 
@@ -39,7 +39,7 @@ ssh kvm-host2 'date +%T; bash ~/talos-gitops/platform/mysql/restore-primary.sh p
 ssh kvm-host2 'bash ~/talos-gitops/platform/mysql/restore-primary.sh sql "SELECT COUNT(*), MAX(ts) FROM lab.t"'
 ```
 
-4. Ghi đè. Trong lúc này client đọc được nhưng không ghi được, và có vài giây thiếu bảng. Trên laptop mất 7 giây, trên HDD sẽ lâu hơn:
+4. Ghi đè. Trong lúc này client đọc được nhưng không ghi được, và có vài giây thiếu bảng. Ngày 24/12 trên cụm mất 5 giây với 532 dòng; dữ liệu nhiều hơn sẽ lâu hơn:
 
 ```bash
 ssh kvm-host2 'date +%T; bash ~/talos-gitops/platform/mysql/restore-primary.sh apply; date +%T'
