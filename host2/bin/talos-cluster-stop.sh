@@ -158,8 +158,13 @@ else
   vms_off=1
 fi
 
-# Tat du ca 3 VM moi la "stopped"; khong tat duoc thi bo dau de watchdog bao.
-if (( vms_off )); then mark_planned stopped; else rm -f "$PLANNED"; fi
+# Tat du ca 3 VM moi la "stopped"; khong tat duoc thi giu "stopping".
+# VM da tat san truoc khi chay: khong ghi dau moi, neu VM chet ngoai y muon thi watchdog van phai bao (24/12).
+# Tru khi lan chay truoc bi ngat giua chung (dau con "stopping"): do la tat co ke hoach, ghi not "stopped".
+if (( already_off )); then
+  if [[ $(cut -d' ' -f1,3 "$PLANNED" 2>/dev/null) == "stopping $(cat /proc/sys/kernel/random/boot_id)" ]]; then mark_planned stopped
+  elif [[ ! -f $PLANNED ]]; then say "khong ghi dau tat co ke hoach: VM da tat san, watchdog van bao vms/api"; fi
+elif (( vms_off )); then mark_planned stopped; fi   # con VM chua tat: dau "stopping" tu het han sau 20 phut roi watchdog bao
 
 # 4 (04/12). Tat host2. Chi khi ca 3 VM da shut off va khong con VM nao khac dang chay. Hen 1 phut de lenh ssh
 # kip tra ve; huy trong 1 phut do: ssh kvm-host2 'sudo shutdown -c'. Sang hom sau Hung bat host2 bang tay.

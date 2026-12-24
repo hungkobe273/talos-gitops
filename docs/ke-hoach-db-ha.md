@@ -1,6 +1,6 @@
 # Kế hoạch: CSDL có HA (MySQL, SQL Server) và Redis trên cụm talos-kvm
 
-Người thực hiện: Hưng. Lập ngày 08/12/2026. Trạng thái 09/12/2026: **MySQL (B3, B4 một phần, B5 phần dump) chạy trên cụm; Redis Sentinel (B1) đã thử và scale về 0**. Kết quả ở mục 7.
+Người thực hiện: Hưng. Lập ngày 08/12/2026. Trạng thái 09/12/2026: **MySQL (B3, B4 một phần, B5 phần dump) chạy trên cụm; Redis Sentinel (B1) đã thử**, hiện đang chạy (24/12: redis 2, sentinel 3). Kết quả ở mục 7.
 
 Việc anh giao (Telegram 08/12 14:17): tìm hiểu hệ quản trị CSDL (SQL Server, MySQL); về vận hành thử dựng một cụm SQL Server HA AlwaysOn hoặc MySQL master-slave; tìm hiểu Redis, dựng Redis Cluster và Sentinel; thử đưa các thành phần đó lên Kubernetes.
 
@@ -435,7 +435,7 @@ Không HA, chỉ để cho thấy SQL Server chạy được trên Kubernetes c�
 | M3b primary chết đột ngột (10/12, `drill-crash.sh`) | Gián đoạn ghi khoảng 9,2 s, RPO 0; force delete chưa phải crash thật |
 | Bán đồng bộ | Chưa làm |
 | Backup | `host2/bin/mysql-lab-backup.sh` 16:45 từ replica, vào gói offsite. Diễn tập khôi phục vào pod trống đạt 10/12 (`restore-drill.sh`); khôi phục đè lên primary đang có dữ liệu: `khoi-phuc-mysql.md`, `restore-primary.sh` (diễn tập trên cụm 24/12, PASS) |
-| Redis Sentinel R1–R3 | R1 khoảng 7 s không mất ghi; R2 master cũ tự làm replica; R3 thiếu quorum không failover. Đang scale 0 |
+| Redis Sentinel R1–R3 | R1 khoảng 7 s không mất ghi; R2 master cũ tự làm replica; R3 thiếu quorum không failover. 24/12: đang chạy đủ |
 | Exporter, alert MySQL | 23/12: `platform/mysql/exporter.yaml`, `prometheusrule.yaml` (đã chạy; thử `MySQLReplicaStopped` tới Telegram đạt) |
 
 Khác kế hoạch và việc sau:

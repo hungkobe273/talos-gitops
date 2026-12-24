@@ -10,7 +10,7 @@ set -euo pipefail
 export KUBECONFIG="$HOME/talos-kvm/kubeconfig"
 ns=mysql-restore
 img=$(kubectl -n mysql get sts mysql -o jsonpath='{.spec.template.spec.containers[0].image}')
-dump=${1:-$(ls -t "$HOME"/talos-kvm/mysql-backups/*.sql.gz | head -1)}
+dump=${1:-$(ls -t "$HOME"/talos-kvm/mysql-backups/mysql-*.sql.gz | head -1)}
 echo "$(date +%T) dump $dump ($(du -h "$dump" | cut -f1)), image $img"
 if kubectl get ns "$ns" >/dev/null 2>&1; then
   echo "$(date +%T) old namespace $ns still there, waiting up to 120 s"

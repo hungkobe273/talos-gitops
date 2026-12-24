@@ -193,20 +193,27 @@ chk_vms() {
 # In ly do; tra 0 = dang tat co ke hoach. Dau het hieu luc thi xoa, tru khi DRY_RUN.
 PLANNED="$STATE/planned-stop"
 PLANNED_STOPPING_MAX="${WATCHDOG_PLANNED_STOPPING_MAX:-1200}"   # tat het khoang 3-6 phut, xau nhat khoang 13 phut
-PLANNED_STOPPED_MAX="${WATCHDOG_PLANNED_STOPPED_MAX:-57600}"    # 16 gio: tat 16:50 thi het 08:50 hom sau
+PLANNED_UNTIL="${WATCHDOG_PLANNED_UNTIL:-08:50}"   # "stopped" het han gio nay cua ngay lam viec ke tiep (cum bat lai thu 2 toi thu 6)
 BOOT_ID_FILE="${WATCHDOG_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}"
 planned_stop_active() {
-  local phase="" at="" boot="" age v s why=""
+  local phase="" at="" boot="" age v s why="" until days=1 off=1
   [[ -f $PLANNED ]] || return 1
   read -r phase at boot < "$PLANNED" || true
   if [[ ! $phase =~ ^(stopping|stopped)$ || ! $at =~ ^[0-9]+$ ]]; then why="noi dung sai"
   elif [[ $boot != "$(cat "$BOOT_ID_FILE")" ]]; then why="host2 da khoi dong lai"
   else
     age=$(( now - at ))
+    case $(date -d "@$at" +%u) in 5) days=3 ;; 6) days=2 ;; esac
+    until=$(date -d "$(date -d "@$at" +%F) +$days days $PLANNED_UNTIL" +%s)
     if (( age < -60 )); then why="gio trong dau o tuong lai"
     elif [[ $phase == stopping ]]; then
-      (( age <= PLANNED_STOPPING_MAX )) || why="dang tat qua $(( PLANNED_STOPPING_MAX / 60 )) phut chua xong"
-    elif (( age > PLANNED_STOPPED_MAX )); then why="qua $(( PLANNED_STOPPED_MAX / 3600 )) gio"
+      if (( age > PLANNED_STOPPING_MAX )); then why="dang tat qua $(( PLANNED_STOPPING_MAX / 60 )) phut chua xong"
+      else
+        # VM tat xong sau khi stop script da thoat (tat cham, script bi ngat): ghi not "stopped"
+        for v in $VMS; do [[ $(virsh -c qemu:///system domstate "$v" 2>/dev/null | one_line) == "shut off" ]] || off=0; done
+        if (( off )) && [[ $DRY_RUN != 1 ]]; then echo "stopped $at $boot" > "$PLANNED.new" && mv "$PLANNED.new" "$PLANNED"; fi
+      fi
+    elif (( now > until )); then why="qua $(date -d "@$until" '+%H:%M %d/%m')"
     else
       for v in $VMS; do
         # virsh loi: khong tin dau lan nay (de vms bao), nhung giu dau
