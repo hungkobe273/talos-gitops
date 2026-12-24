@@ -15,6 +15,8 @@ TIMEOUT="${RESUME_TIMEOUT:-3600}"
 WORKERS="w1=talos-hdl-7jo w2=talos-iv6-z5m"
 end=$(( $(date +%s) + TIMEOUT ))
 say() { echo "$(date +%T) $*"; }
+# 24/12: dang bat lai cum -> bo dau tat co ke hoach, watchdog kiem va bao binh thuong
+rm -f "${PLANNED_STOP_FILE:-/var/lib/talos-watchdog/planned-stop}"
 
 vm_start() {  # epoch luc tien trinh qemu cua VM bat dau (0 neu VM khong chay)
   local pid; pid=$(pgrep -f "guest=$1," | head -1)

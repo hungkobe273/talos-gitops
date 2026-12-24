@@ -10,6 +10,7 @@
 # 23/12: tham so mysql-label-loop - chi lap mysql_label moi 15 giay (talos-watchdog-mysql.service). Sau khi cai ban moi cua
 #        file nay phai restart service do; lan chay 3 phut van goi mysql_label de du phong.
 # 23/12: disk_health - SMART cua o chua VM, doc tu udisks2 (audit #15).
+# 24/12: planned_stop - khong bao vms/api khi cum tat boi talos-cluster-stop.sh (dau $STATE/planned-stop).
 #
 # Kiem tra moi lan chay: Internet cua host2, PSI io, 3 VM running, dung luong dia chua VM
 # (/var/lib/libvirt/images), kube-apiserver /readyz, so node Ready,
@@ -28,6 +29,7 @@
 #
 # File dieu khien trong $STATE_DIRECTORY (user ngochung tu tao/xoa, khong can sudo):
 #   pause-until     so epoch; truoc thoi diem do script bo qua moi kiem tra
+#   planned-stop    "<stopping|stopped> <epoch> <boot_id>", do talos-cluster-stop.sh ghi; xem planned_stop_active
 #   force-test      co file -> gui 1 tin thu roi xoa file
 #   simulate-fail   moi dong 1 ten kiem tra (internet, psi_io, vms, srv_disk, disk_health, backup_age, api, nodes, paused,
 #                   prometheus, grafana_dash, alertmanager, pipeline, w3_tunnel) -> coi nhu loi, de thu ma khong dong vao cum
@@ -179,6 +181,43 @@ chk_vms() {
   done
   if (( ${#bad[@]} == 0 )); then echo "VM running: $VMS"; return 0; fi
   echo "VM khong chay: ${bad[*]}"; return 1
+}
+
+# 24/12: tat cum co ke hoach thi vms va api loi la dung, khong bao. talos-cluster-stop.sh ghi dau $STATE/planned-stop.
+# Dau chi con hieu luc khi moi dieu sau dung, sai mot dieu la kiem tra va bao binh thuong:
+#   - cung boot_id: host2 khoi dong lai la dau het hieu luc (VM khong tu len thi van bao)
+#   - stopping: chua qua STOPPING_MAX (script tat bi dut giua chung thi van bao)
+#   - stopped: chua qua STOPPED_MAX va moi VM dang "shut off" (bat lai VM nao la het hieu luc; talos-cluster-resume.sh
+#     cung xoa dau)
+# In ly do; tra 0 = dang tat co ke hoach. Dau het hieu luc thi xoa, tru khi DRY_RUN.
+PLANNED="$STATE/planned-stop"
+PLANNED_STOPPING_MAX="${WATCHDOG_PLANNED_STOPPING_MAX:-1200}"   # tat het khoang 3-6 phut, xau nhat khoang 13 phut
+PLANNED_STOPPED_MAX="${WATCHDOG_PLANNED_STOPPED_MAX:-57600}"    # 16 gio: tat 16:50 thi het 08:50 hom sau
+BOOT_ID_FILE="${WATCHDOG_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}"
+planned_stop_active() {
+  local phase="" at="" boot="" age v s why=""
+  [[ -f $PLANNED ]] || return 1
+  read -r phase at boot < "$PLANNED" || true
+  if [[ ! $phase =~ ^(stopping|stopped)$ || ! $at =~ ^[0-9]+$ ]]; then why="noi dung sai"
+  elif [[ $boot != "$(cat "$BOOT_ID_FILE")" ]]; then why="host2 da khoi dong lai"
+  else
+    age=$(( now - at ))
+    if (( age < -60 )); then why="gio trong dau o tuong lai"
+    elif [[ $phase == stopping ]]; then
+      (( age <= PLANNED_STOPPING_MAX )) || why="dang tat qua $(( PLANNED_STOPPING_MAX / 60 )) phut chua xong"
+    elif (( age > PLANNED_STOPPED_MAX )); then why="qua $(( PLANNED_STOPPED_MAX / 3600 )) gio"
+    else
+      for v in $VMS; do
+        # virsh loi: khong tin dau lan nay (de vms bao), nhung giu dau
+        s=$(virsh -c qemu:///system domstate "$v" 2>/dev/null) || { echo "khong hoi duoc virsh ve $v, kiem tra binh thuong"; return 1; }
+        s=$(one_line <<<"$s")
+        [[ $s == "shut off" ]] || { why="VM $v $s"; break; }
+      done
+    fi
+  fi
+  if [[ -z $why ]]; then echo "cum tat co ke hoach ($phase tu $(date -d "@$at" '+%H:%M %d/%m')), bo qua vms, api va cac muc trong cum"; return 0; fi
+  [[ $DRY_RUN == 1 ]] || rm -f "$PLANNED"
+  echo "dau planned-stop het hieu luc: $why"; return 1
 }
 
 chk_srv_disk() {
@@ -578,13 +617,18 @@ if [[ -f $STATE/force-test ]]; then
 fi
 
 run_check psi_io chk_psi_io || true
-run_check vms chk_vms || true
+planned=0
+if planned_msg=$(planned_stop_active); then planned=1; fi
+[[ -z $planned_msg ]] || log "$planned_msg"
+(( planned )) || run_check vms chk_vms || true
 run_check srv_disk chk_srv_disk || true
 run_check disk_health chk_disk_health || true
 run_check backup_age chk_backup_age || true
 
 # Moi kiem tra Kubernetes phu thuoc apiserver: API chet thi chi bao 1 tin, cac muc sau giu nguyen trang thai
-if run_check api chk_api; then
+if (( planned )); then
+  :   # trang thai cu cua cac muc trong cum giu nguyen
+elif run_check api chk_api; then
   run_check nodes chk_nodes || true
   run_check w3_tunnel chk_w3_tunnel || true
   oos_reconcile apply || true

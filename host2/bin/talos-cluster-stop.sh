@@ -37,6 +37,13 @@ for a in "$@"; do
 done
 
 V0="virsh -c qemu:///system"
+# 24/12: dau "tat co ke hoach" cho talos-watchdog.sh (planned_stop_active) de khong bao gia vms/api. Gan voi boot_id nen
+# tu het hieu luc khi host2 khoi dong lai. Ghi loi thi chi canh bao: cung lam la co tin bao gia nhu truoc.
+PLANNED="${PLANNED_STOP_FILE:-/var/lib/talos-watchdog/planned-stop}"
+mark_planned() {  # stopping | stopped
+  { echo "$1 $(date +%s) $(cat /proc/sys/kernel/random/boot_id)" > "$PLANNED.new" && mv "$PLANNED.new" "$PLANNED"; } 2>/dev/null \
+    || say "CANH BAO: khong ghi duoc $PLANNED, watchdog se bao vms/api"
+}
 already_off=1
 for vm in cp1 w1 w2; do [[ $($V0 domstate "$vm" 2>/dev/null) == "shut off" ]] || already_off=0; done
 
@@ -77,6 +84,8 @@ known="monitoring/grafana-longhorn vault/data-vault-0 vault/audit-vault-0"
 for pvc in $($K get pvc -A -o jsonpath='{range .items[?(@.spec.storageClassName=="longhorn")]}{.metadata.namespace}/{.metadata.name}{" "}{end}'); do
   case " $known " in *" $pvc "*) ;; *) say "CANH BAO: PVC Longhorn $pvc chua co trong WORKLOADS, volume nay se khong duoc tach sach" ;; esac
 done
+
+(( DRAIN_ONLY )) || mark_planned stopping
 
 # 1. Tam dung Argo CD, thu ve 0
 for w in $WORKLOADS; do
@@ -148,6 +157,9 @@ $V list --all
 else
   vms_off=1
 fi
+
+# Tat du ca 3 VM moi la "stopped"; khong tat duoc thi bo dau de watchdog bao.
+if (( vms_off )); then mark_planned stopped; else rm -f "$PLANNED"; fi
 
 # 4 (04/12). Tat host2. Chi khi ca 3 VM da shut off va khong con VM nao khac dang chay. Hen 1 phut de lenh ssh
 # kip tra ve; huy trong 1 phut do: ssh kvm-host2 'sudo shutdown -c'. Sang hom sau Hung bat host2 bang tay.

@@ -4,6 +4,12 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 24/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| Watchdog không báo `vms`, `api` khi tắt cụm có kế hoạch (**chưa cài lên host2**). `talos-cluster-stop.sh` ghi dấu `/var/lib/talos-watchdog/planned-stop` (`stopping` trước khi thu workload, `stopped` khi cả 3 VM đã tắt; VM nào không tắt được thì xoá dấu). Watchdog chỉ tin dấu khi cùng `boot_id`; `stopping` có hạn 20 phút; `stopped` có hạn 16 giờ và đòi cả 3 VM `shut off`. Host2 khởi động lại, một VM chạy lại, dấu quá hạn hay sai nội dung thì xoá dấu và báo như cũ; virsh lỗi thì vẫn báo. `talos-cluster-resume.sh` cũng xoá dấu. `internet`, `psi_io`, `disk_health`, `srv_disk` vẫn kiểm khi cụm tắt. Giới hạn: tắt VM bằng `virsh` tay (không qua script) vẫn báo; bật VM tay, không chạy resume, rồi VM chết trước lượt watchdog kế tiếp (3 phút) thì không báo. Đã thử khô: 13 trường hợp watchdog trên host2 với virsh/kubectl giả, 1 lượt `DRY_RUN` với virsh thật, 6 trường hợp stop/resume trên laptop với mọi lệnh giả. `install-watchdog.sh` nay cài cả ba script, bản cũ để ở `~/talos-kvm/*.bak-<ngày-giờ>`. Khôi phục: chép lại các bản `.bak` | Tối nào tắt cụm cũng có tin LOI giả, dễ bỏ qua tin thật | (commit này) |
+
 ## 23/12/2026
 
 | Thay đổi | Lý do | Commit |
