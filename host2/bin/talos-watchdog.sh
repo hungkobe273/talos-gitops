@@ -10,6 +10,7 @@
 # 23/12: tham so mysql-label-loop - chi lap mysql_label moi 15 giay (talos-watchdog-mysql.service). Sau khi cai ban moi cua
 #        file nay phai restart service do; lan chay 3 phut van goi mysql_label de du phong.
 # 23/12: disk_health - SMART cua o chua VM, doc tu udisks2 (audit #15).
+# 24/12: mysql_backup - bao khi ban dump MySQL hang ngay loi (mysql-lab-backup.sh khong lam hong unit backup).
 # 24/12: planned_stop - khong bao vms/api khi cum tat boi talos-cluster-stop.sh (dau $STATE/planned-stop).
 #
 # Kiem tra moi lan chay: Internet cua host2, PSI io, 3 VM running, dung luong dia chua VM
@@ -31,7 +32,7 @@
 #   pause-until     so epoch; truoc thoi diem do script bo qua moi kiem tra
 #   planned-stop    "<stopping|stopped> <epoch> <boot_id>", do talos-cluster-stop.sh ghi; xem planned_stop_active
 #   force-test      co file -> gui 1 tin thu roi xoa file
-#   simulate-fail   moi dong 1 ten kiem tra (internet, psi_io, vms, srv_disk, disk_health, backup_age, api, nodes, paused,
+#   simulate-fail   moi dong 1 ten kiem tra (internet, psi_io, vms, srv_disk, disk_health, backup_age, mysql_backup, api, nodes, paused,
 #                   prometheus, grafana_dash, alertmanager, pipeline, w3_tunnel) -> coi nhu loi, de thu ma khong dong vao cum
 #
 # Khong bao gio dung `set -x`: token Telegram nam trong bien cuc bo cua tg_send.
@@ -291,6 +292,26 @@ chk_backup_age() {
     return 1
   fi
   echo "backup cuoi $(date -d "@$mt" '+%H:%M %d/%m') (${age_h} gio)"
+}
+
+# 24/12: mysql-lab-backup.sh loi van thoat 0, truoc day chi co dong WARN trong journal. Doc file ket qua cua no; chi doc file
+# nen kiem ca khi cum da tat (backup 16:45, tat 16:50). Het loi: chay lai ~/bin/mysql-lab-backup.sh khi cum dang chay.
+MYSQL_BACKUP_STATUS="${WATCHDOG_MYSQL_BACKUP_STATUS:-/home/ngochung/talos-kvm/.mysql-backup-status}"
+chk_mysql_backup() {
+  local res="" at="" text="" stamp=0 when
+  [[ -f $MYSQL_BACKUP_STATUS ]] || { echo "chua co $MYSQL_BACKUP_STATUS (cho lan backup dau tien)"; return 0; }
+  read -r res at text < "$MYSQL_BACKUP_STATUS" || true
+  [[ $at =~ ^[0-9]+$ ]] || { echo "$MYSQL_BACKUP_STATUS sai noi dung"; return 1; }
+  when=$(date -d "@$at" '+%H:%M %d/%m')
+  # Buoc MySQL chay truoc khi unit backup cham BACKUP_STAMP vai phut; lech nhieu hon = unit chay ma khong goi buoc nay
+  [[ -f $BACKUP_STAMP ]] && stamp=$(stat -c %Y "$BACKUP_STAMP")
+  if (( stamp - at > 1800 )); then echo "lan backup $(date -d "@$stamp" '+%H:%M %d/%m') khong co ban dump MySQL (lan cuoi $when)"; return 1; fi
+  case $res in
+    ok|skip) echo "MySQL $res $when: $text" ;;
+    running) (( now - at < 900 )) && { echo "dang dump MySQL tu $when"; return 0; }; echo "dump MySQL bat dau $when nhung khong xong"; return 1 ;;
+    partial) echo "dump MySQL $when thieu mot phan: $text. Sua xong chay ~/bin/mysql-lab-backup.sh"; return 1 ;;
+    *) echo "dump MySQL $when loi: $text. Sua xong chay ~/bin/mysql-lab-backup.sh"; return 1 ;;
+  esac
 }
 
 chk_api() {
@@ -624,6 +645,7 @@ if planned_msg=$(planned_stop_active); then planned=1; fi
 run_check srv_disk chk_srv_disk || true
 run_check disk_health chk_disk_health || true
 run_check backup_age chk_backup_age || true
+run_check mysql_backup chk_mysql_backup || true
 
 # Moi kiem tra Kubernetes phu thuoc apiserver: API chet thi chi bao 1 tin, cac muc sau giu nguyen trang thai
 if (( planned )); then

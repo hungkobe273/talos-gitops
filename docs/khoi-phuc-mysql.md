@@ -65,7 +65,7 @@ Các bản lưu `before-*.sql.gz` ở `~/talos-kvm/mysql-restore-work/` không t
 
 - Bỏ một giao dịch mà giao dịch sau phụ thuộc vào nó thì pod phụ có thể dừng nhân bản; `prepare` sẽ báo lỗi, primary không đổi.
 - `events` không in thời gian. Dò theo thứ tự và tên bảng.
-- View trỏ tới bảng đã mất làm `mysqldump` hỏng. `restore-primary.sh` xử lý được, nhưng backup 16:45 thì chỉ in `WARN` và bỏ bản dump ngày đó. Hiện `lab` không có view.
+- View trỏ tới bảng đã mất làm `mysqldump` hỏng. `restore-primary.sh` xử lý được, còn backup 16:45 vẫn giữ bản dump thiếu view đó và báo Telegram (mục `mysql_backup` của watchdog). Hiện `lab` không có view.
 
 ## 2. Mất dữ liệu cả hai pod
 
