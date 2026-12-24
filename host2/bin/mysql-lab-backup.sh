@@ -3,7 +3,7 @@
 # Runs at 16:45 after the etcd snapshot and Keycloak dump (drop-in 18-mysql-lab.conf); the newest
 # dump goes into the encrypted offsite bundle. Lab data only: any failure prints a warning and
 # exits 0, so it never fails the backup unit (that would also block talos-cluster-stop.sh).
-# Restore: gunzip -c mysql-*.sql.gz | kubectl -n mysql exec -i <primary> -c mysql -- sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
+# Restore: docs/khoi-phuc-mysql.md. Do not pipe this dump into a live primary: it sets GTID_PURGED and SQL_LOG_BIN=0.
 set -uo pipefail
 umask 077
 B=$HOME/talos-kvm; OUT=$B/mysql-backups; KEEP=7
