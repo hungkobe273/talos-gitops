@@ -83,11 +83,10 @@ Phải nạp cả hai pod: primary mới không còn binlog cũ, nên replica tr
 
 Khoảng 10 phút, dữ liệu lab. Cần w1 hoặc w2 còn 320Mi request.
 
-1. Tạo dump mới: `~/bin/mysql-lab-backup.sh` trên host2.
-2. Ghi thêm vài dòng, rồi xoá nhầm có chủ đích:
+1. Gây lỗi có chủ đích: tạo dump mới, ghi thêm 2 dòng, xoá 50 dòng cũ nhất. Script in sẵn lệnh `prepare` cho bước sau:
 
 ```bash
-ssh kvm-host2 'date +%T; echo "INSERT INTO t(ts,src) VALUES(NOW(3),\"sau-dump\"),(NOW(3),\"sau-dump\"); DELETE FROM t WHERE id<=50; SELECT COUNT(*) FROM t;" | kubectl --kubeconfig ~/talos-kvm/kubeconfig -n mysql exec -i mysql-0 -c mysql -- sh -c "MYSQL_PWD=\$MYSQL_ROOT_PASSWORD mysql -uroot lab"'
+ssh kvm-host2 'cd ~/talos-gitops && git pull -q --rebase && bash platform/mysql/drill-wrong-delete.sh'
 ```
 
-3. Làm mục 1. Đúng thì số dòng bằng lúc dump cộng 2.
+2. Làm mục 1 từ bước `prepare`. Đúng thì số dòng bằng lúc dump cộng 2.
