@@ -40,7 +40,7 @@ Số liệu lấy từ [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md).
 **Database lab**
 - MySQL: thêm exporter, 5 alert, dashboard; đường báo Telegram đã thử bằng cách dừng nhân bản thật.
 - Xoá pod khi đang ghi: pod phụ không gián đoạn; pod primary gián đoạn 37,7 giây. Cả hai không mất dữ liệu. host2 kiểm mỗi 15 giây và tự gắn lại nhãn primary.
-- Khôi phục từ dump: vào pod trống khoảng 2 phút (23/12); đè lên primary đang chạy, ghi bị chặn 5 giây, đủ 532 dòng, checksum khớp (24/12).
+- Khôi phục từ dump: vào pod trống khoảng 2 phút (23/12); đè lên primary đang chạy, ghi bị chặn 5 giây (24/12) và 8 giây (25/12, script đã sửa theo audit), đủ dòng, checksum khớp.
 - Redis Cluster thử xong (failover tự động khoảng 9 giây) và đã gỡ (21/12).
 
 **Tài nguyên**
@@ -212,7 +212,7 @@ push code (talos-demo-app)
 | Ngoài máy | gói mã hoá GPG lên Backblaze B2 và GCS | OK |
 | Object Kubernetes | Velero 09:30 T2–T6 lên GCS, giữ 30 ngày | Diễn tập khôi phục toàn cụm lên GCP 05/11: RTO khoảng 51–54 phút, RPO 6–7 phút |
 | Khôi phục Vault | snapshot vào Vault mới cùng khoá KMS | Diễn tập 29/10, 10/11: 59 giây |
-| Khôi phục MySQL lab | dump hằng ngày; quy trình ở [khoi-phuc-mysql.md](khoi-phuc-mysql.md) | Diễn tập 23/12 (pod trống, khoảng 2 phút) và 24/12 (đè lên primary, ghi bị chặn 5 giây) |
+| Khôi phục MySQL lab | dump hằng ngày; quy trình ở [khoi-phuc-mysql.md](khoi-phuc-mysql.md) | Diễn tập 23/12 (pod trống, khoảng 2 phút) và 24/12, 25/12 (đè lên primary, ghi bị chặn 5 và 8 giây) |
 | Khôi phục etcd | quy trình ở [khoi-phuc-tham-hoa.md](khoi-phuc-tham-hoa.md) | Chưa diễn tập |
 | Cảnh báo | Telegram khi một bước lỗi; watchdog báo khi backup cũ hơn 26 giờ | Đã thử |
 

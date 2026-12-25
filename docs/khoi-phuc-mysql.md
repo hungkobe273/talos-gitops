@@ -1,6 +1,6 @@
 # Khôi phục MySQL lab
 
-Soạn 24/12/2026. Trạng thái: mục 1 đã diễn tập trên cụm 24/12, PASS (`DELETE` sai 50 dòng, lấy lại đủ kể cả 2 dòng ghi sau dump). Sau đó script được sửa theo audit; bản hiện tại đã thử với MySQL 8.4.13 thật bằng Docker trên laptop (mục 1 và 2), **chưa chạy lại trên cụm**.
+Soạn 24/12/2026. Trạng thái: mục 1 đã diễn tập trên cụm 24/12, PASS (`DELETE` sai 50 dòng, lấy lại đủ kể cả 2 dòng ghi sau dump). Sau đó script được sửa theo audit; bản hiện tại đã chạy lại mục 1 trên cụm 25/12, PASS, và chạy `apply` lần hai thì bị từ chối. Mục 2 (`restore-empty.sh`) mới thử với MySQL 8.4.13 bằng Docker trên laptop, **chưa chạy trên cụm**.
 
 ## Chọn cách nào
 
@@ -40,7 +40,7 @@ ssh kvm-host2 'date +%T; bash ~/talos-gitops/platform/mysql/restore-primary.sh p
 ssh kvm-host2 'bash ~/talos-gitops/platform/mysql/restore-primary.sh sql "SELECT COUNT(*), MAX(ts) FROM lab.t"'
 ```
 
-4. Ghi đè. Dừng trước mọi client ghi bằng `root` (ví dụ `writer.sh`): root không bị chặn trong lúc nạp. Client thường vẫn đọc được nhưng không ghi được, và có vài giây thiếu bảng. Ngày 24/12 trên cụm mất 5 giây với 532 dòng; dữ liệu nhiều hơn sẽ lâu hơn:
+4. Ghi đè. Dừng trước mọi client ghi bằng `root` (ví dụ `writer.sh`): root không bị chặn trong lúc nạp. Client thường vẫn đọc được nhưng không ghi được, và có vài giây thiếu bảng. Trên cụm mất 5 giây (24/12) và 8 giây (25/12, script đã sửa) với khoảng 530 dòng; dữ liệu nhiều hơn sẽ lâu hơn:
 
 ```bash
 ssh kvm-host2 'date +%T; bash ~/talos-gitops/platform/mysql/restore-primary.sh apply; date +%T'
