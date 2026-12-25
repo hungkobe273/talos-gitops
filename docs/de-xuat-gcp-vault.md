@@ -58,7 +58,15 @@ Trong lúc chuyển, Vault ngừng vài phút. Secret đã đồng bộ vào Kub
 
 **Lùi:** trước bước 4 thì bỏ `disabled`, push, xoá pod. Sau bước 4, khi KMS còn sống, thì trả cấu hình cũ và khôi phục snapshot ở bước 1. Hết trial thì không lùi được nữa.
 
-**Chưa kiểm chứng, phải thử trước ở namespace tạm:** số phần và ngưỡng 3/2 có giữ nguyên khi thành Shamir không (tài liệu không nói rõ); script tự mở khoá đưa khoá vào mà không lộ trong log hay danh sách tiến trình.
+**Bài thử:** `platform/vault/seal-migration-drill.sh` nạp snapshot mới nhất vào một Vault tạm rồi làm đúng các bước trên; Vault thật chỉ bị đọc.
+
+- Đã chạy 25/12 trên laptop bằng Docker (Vault 2.2.2, seal cũ là transit thay cho GCP KMS): đạt. Ngưỡng 2 trên 3 giữ nguyên; snapshot chụp sau khi chuyển mở được mà không cần seal cũ; snapshot chụp trước khi chuyển thì không mở được.
+- Nạp snapshot vào một Vault Shamir trống xong phải **khởi động lại Vault** rồi mới mở bằng khoá cũ. Không khởi động lại thì Vault vẫn đòi khoá tạm và báo `invalid key size`.
+- **Chưa chạy trên cụm** với khoá KMS và dữ liệu thật. Chưa viết script tự mở khoá trên host2.
+
+```bash
+ssh kvm-host2 'date +%T; cd ~/talos-gitops && git pull -q --rebase && bash platform/vault/seal-migration-drill.sh; date +%T'
+```
 
 ## 4. GCP: các hướng
 
