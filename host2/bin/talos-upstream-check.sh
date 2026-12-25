@@ -36,7 +36,8 @@ send() {
 # Ban release (khong tinh pre-release/draft) moi nhat cua repo, cung major.minor voi ban dang chay va moi nhat noi chung.
 latest() {
   local repo=$1 cur=$2 json
-  json=$(curl -fsS --max-time 20 -H 'Accept: application/vnd.github+json' \
+  # --compressed: 50 ban cua Talos con khoang 1 MB thay vi hon 4,9 MB (25/12: mang sang cham, qua 20 giay)
+  json=$(curl -fsS --compressed --retry 1 --max-time 20 -H 'Accept: application/vnd.github+json' \
     "https://api.github.com/repos/$repo/releases?per_page=50") || return 1
   # Script python qua -c, du lieu GitHub qua stdin (qua bien moi truong thi vuot gioi han do dai).
   python3 -c '
