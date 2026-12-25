@@ -1,7 +1,7 @@
-# argo-cd chart 10.18.2 (Argo CD v3.6.2, rev 15 on 2026-11-23; was 10.12.1 / v3.6.1) — installed by hand with Helm (D10, checked 2026-10-22:
+# argo-cd chart 10.20.13 (Argo CD v3.6.7, rev 23 on 2026-12-25; was 10.18.2 / v3.6.2) — installed by hand with Helm (D10, checked 2026-10-22:
 # release "argocd" rev 1, no Application manages it, live values == this file). Change = edit, commit, then:
 #   helm upgrade argocd argo-cd --repo https://argoproj.github.io/argo-helm \
-#     --version 10.18.2 -n argocd -f bootstrap/argocd-values.yaml
+#     --version 10.20.13 -n argocd -f bootstrap/argocd-values.yaml --no-hooks
 # Slim: no Dex (OIDC goes straight to Keycloak) and no notifications controller.
 dex:
   enabled: false

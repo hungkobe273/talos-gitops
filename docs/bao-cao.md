@@ -53,7 +53,7 @@ Dựng và vận hành một cụm Kubernetes theo cách làm của môi trườ
 
 | Nhóm | Dịch vụ | Phiên bản | Chức năng | Chạy ở |
 |---|---|---|---|---|
-| GitOps, triển khai | Argo CD | v3.6.2 | Đồng bộ cụm theo repo; app `root` quản lý các app còn lại | on-prem + w3 |
+| GitOps, triển khai | Argo CD | v3.6.7 | Đồng bộ cụm theo repo; app `root` quản lý các app còn lại | on-prem + w3 |
 | | Argo Rollouts | v1.10.1 | Blue-green cho demo-app: bản preview, smoke test, phân tích tỉ lệ lỗi, quét ZAP rồi mới chuyển traffic | w3 |
 | Ứng dụng mẫu | demo-app | build từ repo `talos-demo-app` | Ứng dụng Go đi qua toàn bộ pipeline; có PDB, 2 bản | on-prem |
 | Mạng, chứng chỉ | Traefik | v3.7.18 | Ingress cho 13 giao diện web | on-prem |
