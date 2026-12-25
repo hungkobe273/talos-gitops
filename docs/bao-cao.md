@@ -12,7 +12,7 @@ Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch v�
 - **29 ứng dụng** do Argo CD quản lý từ repo này (GitOps; cộng app `root` là 30, kiểm 25/12: tất cả Synced/Healthy). 13 giao diện web dưới tên miền `*.talos.internal`, đăng nhập chung qua Keycloak.
 - **CI/CD:** Jenkins trên Google Cloud quét bảo mật, build, ký image, rồi sửa tag trong repo. Argo CD triển khai blue-green có smoke test, phân tích tỉ lệ lỗi và quét ZAP.
 - **Bảo mật:**
-  - Kyverno chỉ cho chạy image có chữ ký của Jenkins; quét image đang chạy hằng ngày: 22/12 **0 image có CVE CRITICAL** ngoài danh sách bỏ qua có hạn (mục 5);
+  - Kyverno chỉ cho chạy image có chữ ký của Jenkins; quét image đang chạy hằng ngày: 25/12 **0 image có CVE CRITICAL** ngoài danh sách bỏ qua có hạn (mục 5);
   - secret ở Vault (tự unseal bằng GCP KMS) và Sealed Secrets, không có secret dạng rõ trong Git.
 - **Vận hành:**
   - bật/tắt cụm theo giờ làm bằng script có kiểm tra;
@@ -48,7 +48,7 @@ Số liệu lấy từ [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md).
 
 **Bảo mật**
 - Audit cụm 23/12: không có mục high.
-- image-scan: 21/12 và 22/12 Failed vì CSDL CVE cập nhật; từ lượt tay 22/12 10:43 tới 24/12 đều 0 image có CVE CRITICAL ngoài danh sách bỏ qua có hạn.
+- image-scan: 21/12 và 22/12 Failed vì CSDL CVE cập nhật; từ lượt tay 22/12 10:43 tới 25/12 đều 0 image có CVE CRITICAL ngoài danh sách bỏ qua có hạn.
 
 **Vận hành**
 - Watchdog: thêm kiểm SMART của ổ đĩa, kết quả backup MySQL; không còn báo nhầm khi tắt cụm có kế hoạch.
@@ -165,7 +165,7 @@ push code (talos-demo-app)
 **Chuỗi cung ứng**
 - Kyverno chỉ nhận image ký bằng khoá Jenkins; 2 bản, có PDB.
 - ZAP baseline quét bản preview trước khi chuyển traffic.
-- Quét image đang chạy hằng ngày: 22/12 10:52 55 image, **0 CVE CRITICAL** ngoài 6 mục bỏ qua có hạn, mỗi mục có lý do trong `platform/image-scan/image-scan.yaml`:
+- Quét image đang chạy hằng ngày: 25/12 09:56 57 image, **0 CVE CRITICAL** ngoài 6 mục bỏ qua có hạn, mỗi mục có lý do trong `platform/image-scan/image-scan.yaml`:
   - grpc-gateway (CVE-2026-37236): hết từ 23/12, đã nâng coredns 1.15.0 và kube-state-metrics 2.21.0;
   - samba trong image Longhorn (1.13.1 vẫn còn): tới 31/01/2027;
   - certifi, Go stdlib trong image MySQL: tới 31/01/2027;
