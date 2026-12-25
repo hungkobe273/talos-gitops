@@ -62,7 +62,8 @@ Trong lúc chuyển, Vault ngừng vài phút. Secret đã đồng bộ vào Kub
 
 - Đã chạy 25/12 trên laptop bằng Docker (Vault 2.2.2, seal cũ là transit thay cho GCP KMS): đạt. Ngưỡng 2 trên 3 giữ nguyên; snapshot chụp sau khi chuyển mở được mà không cần seal cũ; snapshot chụp trước khi chuyển thì không mở được.
 - Nạp snapshot vào một Vault Shamir trống xong phải **khởi động lại Vault** rồi mới mở bằng khoá cũ. Không khởi động lại thì Vault vẫn đòi khoá tạm và báo `invalid key size`.
-- **Chưa chạy trên cụm** với khoá KMS và dữ liệu thật. Chưa viết script tự mở khoá trên host2.
+- **Đã chạy trên cụm 25/12 12:18, PASS**, với khoá KMS và snapshot thật: 92 giây tới PASS, riêng đoạn chuyển mất 7 giây; `kv/` khớp Vault thật sau mọi bước; snapshot cũ không mở được khi không có KMS. Namespace tạm đã xoá, Vault thật không restart.
+- Script tự mở khoá: `host2/bin/vault-unseal.sh`, chạy bằng `vault-unseal.service`, cài bằng `host2/bin/install-vault-unseal.sh`. Chỉ mở khi seal là Shamir và Vault đang khoá; seal còn là KMS hoặc đang giữa lúc chuyển thì không làm gì, nên cài trước ngày chuyển được. Đã thử trên laptop bằng Docker, **chưa cài trên host2**. Tạm dừng: `touch ~/talos-kvm/.vault-unseal-off`.
 
 ```bash
 ssh kvm-host2 'date +%T; cd ~/talos-gitops && git pull -q --rebase && bash platform/vault/seal-migration-drill.sh; date +%T'
