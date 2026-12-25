@@ -1,6 +1,6 @@
 # Báo cáo tổng hợp cụm talos-kvm
 
-Người thực hiện: Phạm Ngọc Hưng (cùng Phúc). Cập nhật: 22/12/2026 (bản trước: 18/12).
+Người thực hiện: Phạm Ngọc Hưng (cùng Phúc). Cập nhật: 25/12/2026 (bản trước: 22/12).
 
 Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch vụ đang chạy. Chi tiết từng thay đổi theo ngày ở [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md); sơ đồ ở [kien-truc.md](kien-truc.md); cách vào các giao diện ở [truy-cap.md](truy-cap.md).
 
@@ -9,7 +9,7 @@ Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch v�
 - **Cụm Kubernetes** chạy Talos Linux v1.14.7, Kubernetes v1.37.2:
   - on-prem: 1 control plane (cp1) và 2 worker (w1, w2), là các VM KVM trên kvm-host2;
   - cloud: worker w3 trên Google Cloud, nối vào cụm bằng KubeSpan (WireGuard).
-- **29 ứng dụng** do Argo CD quản lý từ repo này (GitOps; đếm trong Git 22/12, lần kiểm đủ trạng thái gần nhất ghi lại là 01/12: 27 app, tất cả Synced/Healthy). 13 giao diện web dưới tên miền `*.talos.internal`, đăng nhập chung qua Keycloak.
+- **29 ứng dụng** do Argo CD quản lý từ repo này (GitOps; cộng app `root` là 30, kiểm 25/12: tất cả Synced/Healthy). 13 giao diện web dưới tên miền `*.talos.internal`, đăng nhập chung qua Keycloak.
 - **CI/CD:** Jenkins trên Google Cloud quét bảo mật, build, ký image, rồi sửa tag trong repo. Argo CD triển khai blue-green có smoke test, phân tích tỉ lệ lỗi và quét ZAP.
 - **Bảo mật:**
   - Kyverno chỉ cho chạy image có chữ ký của Jenkins; quét image đang chạy hằng ngày: 22/12 **0 image có CVE CRITICAL** ngoài danh sách bỏ qua có hạn (mục 5);
@@ -22,6 +22,53 @@ Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch v�
 - **Hạ tầng Google Cloud** quản lý bằng Terraform (`infra/gcp`), không sửa tay trên Console.
 - **Sự cố w3 (23/11–01/12) đã khắc phục:** WireGuard từ mạng lab ra Internet không ổn định; từ 01/12 KubeSpan tới w3 đi qua tunnel TLS qua jenkins-1. Chi tiết ở [bao-cao-su-co-w3.md](bao-cao-su-co-w3.md).
 - **Giới hạn lớn nhất về phần cứng:** cả cụm dùng một ổ HDD. Khởi động lạnh mất khoảng 8 phút.
+
+## Tuần 21–25/12/2026
+
+Số liệu lấy từ [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md).
+
+**Nâng phiên bản**
+
+| Thành phần | Từ | Lên | Ngày | Ảnh hưởng |
+|---|---|---|---|---|
+| Longhorn | 1.13.0 | 1.13.1 | 22/12 | Vault, Grafana không gián đoạn khi đổi engine; 3 volume `healthy` suốt quá trình |
+| kube-state-metrics | 2.20.0 | 2.21.0 | 23/12 | Không ghi nhận gián đoạn |
+| CoreDNS | 1.14.7 | 1.15.0 | 23/12 | Không ghi nhận gián đoạn; đã ghim trong machine config cp1 |
+| Grafana | 13.2.3 | 13.2.9 | 23/12 | Grafana ngừng khoảng 3,5 phút |
+| Argo CD | 3.6.2 | 3.6.7 | 25/12 | Ứng dụng không bị ảnh hưởng; 30/30 app Synced/Healthy sau khi nâng |
+
+**Database lab**
+- MySQL: thêm exporter, 5 alert, dashboard; đường báo Telegram đã thử bằng cách dừng nhân bản thật.
+- Xoá pod khi đang ghi: pod phụ không gián đoạn; pod primary gián đoạn 37,7 giây. Cả hai không mất dữ liệu. host2 kiểm mỗi 15 giây và tự gắn lại nhãn primary.
+- Khôi phục từ dump: vào pod trống khoảng 2 phút (23/12); đè lên primary đang chạy, ghi bị chặn 5 giây, đủ 532 dòng, checksum khớp (24/12).
+- Redis Cluster thử xong (failover tự động khoảng 9 giây) và đã gỡ (21/12).
+
+**Tài nguyên**
+- Hạ request RAM của 8 app theo số đo 7 ngày, bớt 1.760 MiB (22/12). `KubeMemoryOvercommit` tắt.
+
+**Bảo mật**
+- Audit cụm 23/12: không có mục high.
+- image-scan: 21/12 và 22/12 Failed vì CSDL CVE cập nhật; từ lượt tay 22/12 10:43 tới 24/12 đều 0 image có CVE CRITICAL ngoài danh sách bỏ qua có hạn.
+
+**Vận hành**
+- Watchdog: thêm kiểm SMART của ổ đĩa, kết quả backup MySQL; không còn báo nhầm khi tắt cụm có kế hoạch.
+- Lượt tự tắt 16:50 ngày 24/12 đạt, xong lúc 16:52:31. Từ 25/12 host2 tự tắt theo cụm, lần chạy thật đầu tiên là chiều 25/12.
+
+**Lỗi gặp trong tuần**
+
+| Ngày | Lỗi | Xử lý |
+|---|---|---|
+| 21/12 | image-scan Failed vì gói samba trong image Longhorn | Bỏ qua có hạn tới 31/01/2027 sau khi kiểm không tiến trình nào nạp thư viện này |
+| 22/12 | image-scan Failed vì grpc-gateway | Nâng CoreDNS, kube-state-metrics, Longhorn; đã bỏ mục bỏ qua |
+| 22–23/12 | Service `mysql-primary` không có endpoint gần một ngày, không alert nào báo | Tự gắn lại nhãn primary, thêm alert `MySQLNoPrimary` |
+| 23/12 | Watchdog dọn pod cũ chưa từng chạy đúng | Sửa lệnh, đã xoá 53 pod |
+| 23/12 | Grafana bị giết khi bật lạnh vì startup probe quá ngắn | Nới từ 300 lên 500 giây |
+| 24/12 | Grafana mất quyền xem một dashboard sau bật lạnh | Nạp file dashboard trước khi Grafana chạy; bật lạnh 25/12 đủ 29/29, Ready sau 87 giây (24/12: 308 giây) |
+
+**Chuyển sang tuần sau**
+- Kiểm lượt host2 tự tắt đầu tiên (sáng 28/12).
+- Tuần 04/01: chốt giữ hay rời Google Cloud và cách mở khoá Vault, trước khi hết trial 22/01/2027.
+- 13/01/2027: đổi token `ghcr-pull`.
 
 ## 1. Mục tiêu
 
@@ -155,16 +202,17 @@ push code (talos-demo-app)
   1. backup nếu chưa có lần thành công trong 30 phút gần nhất, lỗi thì không tắt;
   2. thu Grafana, Vault về 0 để Longhorn tách volume sạch;
   3. tắt w3, rồi cp1, w1, w2; thêm `--poweroff` thì tắt cả host2.
-- Từ 16/12 cụm tự tắt 16:50 T2–T6 (báo Telegram 16:35). Từ 25/12 (sau khi cài bản mới) host2 cũng tự tắt 5 phút sau khi cụm tắt xong; giữ host2 chạy trong ngày bằng `~/talos-kvm/.keep-host2`, còn VM nào bật thì không tắt.
+- Từ 16/12 cụm tự tắt 16:50 T2–T6 (báo Telegram 16:35). Từ 25/12 host2 cũng tự tắt 5 phút sau khi cụm tắt xong; giữ host2 chạy trong ngày bằng `~/talos-kvm/.keep-host2`, còn VM nào bật thì không tắt.
 
 **Backup**
 
 | Hạng mục | Chi tiết | Trạng thái |
 |---|---|---|
-| Nội dung | snapshot etcd, dump DB Keycloak, snapshot Vault, khoá Sealed Secrets, CA nội bộ | Gần nhất OK 22/12 16:36 |
+| Nội dung | snapshot etcd, dump DB Keycloak, snapshot Vault, khoá Sealed Secrets, CA nội bộ | Gần nhất OK 25/12 09:16 |
 | Ngoài máy | gói mã hoá GPG lên Backblaze B2 và GCS | OK |
 | Object Kubernetes | Velero 09:30 T2–T6 lên GCS, giữ 30 ngày | Diễn tập khôi phục toàn cụm lên GCP 05/11: RTO khoảng 51–54 phút, RPO 6–7 phút |
 | Khôi phục Vault | snapshot vào Vault mới cùng khoá KMS | Diễn tập 29/10, 10/11: 59 giây |
+| Khôi phục MySQL lab | dump hằng ngày; quy trình ở [khoi-phuc-mysql.md](khoi-phuc-mysql.md) | Diễn tập 23/12 (pod trống, khoảng 2 phút) và 24/12 (đè lên primary, ghi bị chặn 5 giây) |
 | Khôi phục etcd | quy trình ở [khoi-phuc-tham-hoa.md](khoi-phuc-tham-hoa.md) | Chưa diễn tập |
 | Cảnh báo | Telegram khi một bước lỗi; watchdog báo khi backup cũ hơn 26 giờ | Đã thử |
 
@@ -211,6 +259,9 @@ push code (talos-demo-app)
 | 14–18/12 | Dời thêm tải on-prem lên w3 (cert-manager, external-secrets, headlamp, oauth2-proxy, metrics-server, Keycloak, argocd-server): request RAM w1 98 % xuống 83 %, w2 91 % xuống 71 %, w3 29 % lên 45 % (14/12). Lỗi đăng nhập Argo CD sau khi dời: pod trên w3 không tới được IP LAN của `keycloak.talos.internal`, sửa tạm bằng `hostAliases` trỏ ClusterIP traefik cho 5 thành phần, 18/12 thay bằng một dòng `rewrite` trong CoreDNS cho mọi `*.talos.internal`. descheduler-w3 lịch :45 sang :55. ISO khôi phục cp1 lên `talos-v1.14.7-qga` (khớp bản đang chạy). Cảnh báo `WorkerMemoryRequestsHigh` (>90 % request RAM worker). 16/12: `talos-net-precheck` (phát hiện captive portal lúc boot, khởi động lại tunnel khi có mạng), watchdog `w3_oos_reconcile` (taint out-of-service cho w3 chỉ khi chắc chắn đã tắt); tự tắt cụm 16:35 báo, 16:50 tắt (Telegram); thêm anh Thắng (HAProxy, Keycloak `talos-admins`, GitHub). SQL Server AG bước 5: Pacemaker + replica configuration-only, failover tự động 32,1 s, primary cũ tự về secondary. 17/12: SQL Server 1 instance trên K8s qua Argo CD (w3, PVC `local-path-retain`, mật khẩu ở Vault), xoá pod thử: Ready lại sau 94 s, dữ liệu còn; giờ tắt cố định 16:50 T2–T6 |
 | 21/12 | w3 còn cordon từ lần tắt tay 18/12 (graceful node shutdown), kubelet tự gỡ khi w3 khởi động; thêm alert `NodeCordonedTooLong` (>1 giờ). Redis Cluster 3 master + 3 replica trên w3 (B6): xoá pod master gián đoạn 7 s không failover, master treo (`DEBUG SLEEP`) failover tự động 9 s |
 | 22/12 | Nâng Longhorn 1.13.0 lên 1.13.1 (sửa hai lỗi mất dữ liệu khi dựng lại bản sao), Vault và Grafana không gián đoạn khi đổi engine ([ke-hoach-nang-longhorn-1131.md](ke-hoach-nang-longhorn-1131.md)). image-scan: 21/12 và 09:45 22/12 lỗi vì CVE mới (samba, grpc-gateway), thêm ignore có hạn, quét lại 0 CRITICAL. Hạ request RAM 8 app theo số đo 7 ngày, bớt 1.760 MiB: w1 48 %, w2 64 %, w3 70 %, `KubeMemoryOvercommit` tắt. Khởi động lạnh lần thứ hai gặp captive portal: `talos-net-precheck` báo đúng và tự khởi động lại tunnel |
+| 23/12 | Nâng CoreDNS 1.15.0, kube-state-metrics 2.21.0, Grafana 13.2.9. MySQL: exporter, alert, dashboard, tự gắn nhãn primary; bài M1, M2 và diễn tập khôi phục đạt. Watchdog kiểm SMART. Audit cụm: không có mục high |
+| 24/12 | Khôi phục MySQL đè lên primary: diễn tập đạt, ghi bị chặn 5 giây. Backup MySQL hỏng thì báo Telegram. Watchdog không báo nhầm khi tắt cụm có kế hoạch. Sửa lỗi Grafana mất quyền dashboard sau bật lạnh |
+| 25/12 | Nâng Argo CD 3.6.7. Bật lạnh: Grafana đủ 29/29 dashboard. host2 tự tắt sau khi cụm tắt |
 
 ## 8. Sự cố đã gặp và cách xử lý
 
