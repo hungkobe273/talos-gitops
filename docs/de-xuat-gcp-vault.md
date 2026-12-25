@@ -110,7 +110,7 @@ Chi phí tính theo lịch hiện tại (196 giờ/tháng mỗi VM) và bảng g
 
 Dư 80 MiB là quá sát: không đủ cho Job image-scan hay bản preview của demo-app, và mất một worker thì nhiều pod Pending. Muốn rời GCP cho ổn cần thêm một trong các cách:
 
-- **Thêm RAM cho host2** (đang có 16 GB, chỉ còn trống khoảng 1,6 GB): sạch nhất, giữ được cả database lab. Phải kiểm khe RAM còn trống và loại RAM.
+- **Thêm RAM cho host2** (đang có 16 GB, chỉ còn trống khoảng 1,6 GB): sạch nhất, giữ được cả database lab. Đã kiểm 25/12: main có 4 khe DIMM DDR4, mới dùng 1 (một thanh 16 GB), còn 3 khe trống, tối đa 64 GB. Thêm một thanh DDR4 16 GB là đủ bù phần thiếu.
 - **Đưa vài pod nhẹ sang cp1** (request mới dùng 34 %): không tốn tiền, nhưng cp1 chạy etcd trên ổ HDD chung nên chỉ nên đưa pod ít ghi đĩa.
 - **Bỏ thêm dịch vụ** ngoài database lab: ít giá trị nhất.
 
@@ -121,7 +121,7 @@ Prometheus và SQL Server lưu dữ liệu trên đĩa của w3 (local-path). R�
 | Ngày | Việc | Xong khi |
 |---|---|---|
 | 28–31/12 | Viết script tự mở khoá; thử chuyển seal ở namespace tạm, từ snapshot thật | Vault tạm chạy Shamir, đọc được secret, có snapshot nạp lại được |
-| 04–06/01 | Chốt hướng GCP; hỏi chủ thẻ nếu muốn giữ; kiểm khe RAM host2 | Có quyết định ghi vào nhật ký |
+| 04–06/01 | Chốt hướng GCP; hỏi chủ thẻ nếu muốn giữ; mua RAM cho host2 nếu rời | Có quyết định ghi vào nhật ký |
 | 07–08/01 | **Chuyển seal thật**, snapshot mới, bật lạnh kiểm lại | `Seal Type shamir`, tự mở sau bật lạnh |
 | 11–13/01 | Đổi token `ghcr-pull` (hạn 13/01). Hướng D: Velero sang B2, ký image bằng GitHub Actions | Một bản demo-app deploy được không cần Jenkins |
 | 14–15/01 | Hướng D: tắt w3 thử trọn một ngày | Mọi app Healthy, không pod nào Pending |
