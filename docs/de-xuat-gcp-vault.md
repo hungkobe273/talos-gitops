@@ -1,0 +1,142 @@
+# Đề xuất: Google Cloud sau trial và cách mở khoá Vault
+
+Soạn 25/12/2026. Trạng thái: **đề xuất, chưa làm gì**. Chốt trong tuần 04/01/2027.
+
+## 1. Kết luận
+
+Đây là hai quyết định riêng, nên tách ra:
+
+1. **Vault: chuyển từ khoá GCP KMS sang Shamir, host2 tự mở khoá. Làm trước 15/01, dù giữ hay rời GCP.** Sau khi chuyển, Vault không còn phụ thuộc GCP hay Internet để mở khoá. Nếu trial hết mà chưa chuyển thì có thể mất Vault hẳn, kể cả bản backup.
+2. **GCP: mặc định là rời, không Upgrade**, đúng như kế hoạch w3 ban đầu. Muốn giữ thì nên giữ bản cắt bớt (hướng B, khoảng 42 USD/tháng), và cần chủ thẻ thanh toán đồng ý.
+
+Khó nhất khi rời là RAM: mất w3 thì hai worker còn lại không đủ chỗ nếu giữ nguyên mọi thứ (mục 5).
+
+## 2. Điều gì xảy ra ngày 22/01/2027
+
+Trial hết khi tiêu hết 300 USD hoặc sau 90 ngày [1]. Ngày giờ chính xác xem ở Billing trong Console.
+
+| Mốc | Việc xảy ra |
+|---|---|
+| Hết trial, không Upgrade | Billing tắt, mọi tài nguyên tạo trong trial bị dừng; dữ liệu Compute Engine bị đánh dấu xoá [1] |
+| 30 ngày sau đó (tới khoảng 21/02) | Upgrade trong thời gian này thì **có thể** lấy lại được, Google không cam kết [1] |
+| Sau 30 ngày | Tài nguyên bị xoá hẳn [1] |
+
+- Không Upgrade thì không bị trừ tiền [2]. Upgrade rồi thì phần vượt credit và mức miễn phí là tiền thật.
+- Upgrade sớm không mất credit còn lại, nhưng credit vẫn hết hạn theo mốc 90 ngày ban đầu [1].
+- Tài liệu trial không nói riêng về khoá KMS. Phải coi như khoá ngừng dùng được ngay khi billing tắt.
+
+**Ảnh hưởng tới Vault:** cụm tắt mỗi tối, sáng bật lại Vault phải gọi KMS. 22/01 là thứ Sáu, nên lần hỏng đầu tiên là sáng thứ Hai 25/01. HashiCorp nói rõ: recovery keys không mở khoá được khi KMS hỏng, và nếu khoá seal bị xoá hẳn thì không khôi phục được Vault, kể cả từ backup [3].
+
+## 3. Vault: chọn cách mở khoá
+
+| Cách | Tiền/tháng | Được | Mất | Đánh giá |
+|---|---|---|---|---|
+| Giữ GCP KMS (phải Upgrade) | dưới 1 USD cho riêng KMS | Không phải làm gì | Phụ thuộc GCP, thẻ thanh toán và Internet: sáng nào vướng captive portal thì Vault sealed | Chỉ hợp nếu giữ GCP |
+| **Shamir, script trên host2 tự mở** | 0 | Không cần Internet, không thêm dịch vụ, có sẵn trong bản Community | Khoá mở nằm trên host2; phải viết và thử script | **Đề xuất** |
+| Shamir, mở tay mỗi sáng | 0 | Khoá không nằm trên máy chủ | Ngày nào cũng phải làm; pod Vault restart giữa ngày thì đứng tới khi có người mở | Dự phòng cho cách trên |
+| Transit (Vault nhỏ trên host2) | 0 | Tự mở khoá đúng kiểu HashiCorp hỗ trợ | Thêm một Vault phải nâng cấp, backup, và chính nó cũng cần mở khoá mỗi sáng | Không nên: chỉ dời bài toán đi chỗ khác |
+| KMS của hãng khác | chưa tra giá | Gần như đổi tương đương | Lại cần tài khoản, thẻ, Internet | Không nên cho lab |
+
+Về bảo mật, đề xuất này gần như không đổi mức hiện tại: `vault-init.json` vốn đã nằm trên host2 (quyền 600) và trong gói backup mã hoá GPG. Điểm khác là sau khi chuyển, chính file đó mở được khoá, nên ai có quyền trên host2 là mở được Vault. Với production nên dùng KMS hoặc HSM.
+
+**Các bước chuyển** (Vault 2.2.2, 1 pod, Raft; recovery keys 3 phần, cần 2)
+
+Theo tài liệu [3], phải dừng Vault, cả seal cũ và mới đều phải dùng được trong lúc chuyển, và phải backup trước.
+
+1. Snapshot Vault mới, đưa vào gói offsite.
+2. Trong `platform/vault/values.yaml`, thêm `disabled = "true"` vào khối `seal "gcpckms"` (giữ nguyên các dòng khác), push, chờ Argo CD đồng bộ.
+3. Xoá pod `vault-0` (StatefulSet là `OnDelete` nên pod không tự khởi động lại). Vault lên ở trạng thái sealed.
+4. Chạy `vault operator unseal -migrate` hai lần, mỗi lần nhập một **recovery key**. Recovery keys trở thành khoá mở Shamir [3].
+5. Kiểm: `vault status` báo `Seal Type shamir`, `Sealed false`; store ESO Valid; đọc được một secret.
+6. Xoá hẳn khối `seal "gcpckms"`, push, xoá pod lần nữa, mở bằng `vault operator unseal` (không `-migrate`).
+7. Bật script tự mở khoá trên host2, xoá pod để thử, rồi thử một lần bật lạnh.
+8. **Snapshot mới ngay sau khi chuyển**, và nạp thử vào một Vault trống dùng Shamir.
+
+Trong lúc chuyển, Vault ngừng vài phút. Secret đã đồng bộ vào Kubernetes vẫn còn nên ứng dụng đang chạy không ảnh hưởng.
+
+**Backup cũ:** snapshot chụp trước khi chuyển vẫn gắn với khoá KMS. Khi KMS mất thì coi như bỏ. Tài liệu lệnh `raft snapshot` không nói rõ trường hợp này [4], nên bước 8 là bắt buộc.
+
+**Lùi:** trước bước 4 thì bỏ `disabled`, push, xoá pod. Sau bước 4, khi KMS còn sống, thì trả cấu hình cũ và khôi phục snapshot ở bước 1. Hết trial thì không lùi được nữa.
+
+**Chưa kiểm chứng, phải thử trước ở namespace tạm:** số phần và ngưỡng 3/2 có giữ nguyên khi thành Shamir không (tài liệu không nói rõ); script tự mở khoá đưa khoá vào mà không lộ trong log hay danh sách tiến trình.
+
+## 4. GCP: các hướng
+
+Chi phí tính theo lịch hiện tại (196 giờ/tháng mỗi VM) và bảng giá đã dùng ngày 10/11 ([de-xuat-giam-chi-phi-gcp.md](luu-tru/de-xuat-giam-chi-phi-gcp.md)). Lần này không đọc lại được giá VM ở Singapore từ trang Google, nên **đối chiếu với Billing → Reports trước khi chốt**.
+
+| Hướng | USD/tháng | Giữ được | Mất |
+|---|---|---|---|
+| A. Upgrade, giữ nguyên | khoảng 73 | Tất cả | – |
+| B. Upgrade, bỏ `gitlab-1` và Cloud SQL thử nghiệm | khoảng 42 | w3, Jenkins (kiêm đường hầm tới w3), Velero, backup GCS | GitLab (hiện chỉ build để so sánh, không deploy) |
+| C. Upgrade, chỉ giữ KMS và bucket | khoảng 1–2 | Vault như cũ, Velero, backup GCS | w3, Jenkins, GitLab, SonarQube |
+| **D. Rời hẳn** | 0 | Backup ngoài máy ở Backblaze B2 vẫn chạy | w3, Jenkins, GitLab, SonarQube, bucket Velero, bản backup GCS |
+
+- B không tách được Jenkins khỏi w3: KubeSpan tới w3 đi qua `jenkins-1`.
+- C chỉ có ích khi không muốn đụng Vault. Đã chuyển seal thì C gần như không hơn D.
+- Tài khoản dùng thẻ của người khác trong nhóm, nên A, B, C đều cần người đó đồng ý. Tài liệu Google không nói rõ có quay lại trial được sau khi Upgrade hay không.
+
+**Thay thế khi rời (hướng D)**
+
+| Đang ở GCP | Thay bằng | Công sức |
+|---|---|---|
+| w3 | Dồn về w1, w2, bỏ bớt workload (mục 5) | Lớn |
+| Jenkins, SonarQube | GitHub Actions: đang build sẵn cùng app, phải thêm quét, ký image và bước sửa tag. Kyverno đổi sang khoá ký mới. Quyết định 27/10 (Jenkins là nơi deploy duy nhất) phải đổi theo | Vừa |
+| GitLab | Bỏ | Nhỏ |
+| Velero | Bucket B2 qua API S3 (cần đổi plugin) | Nhỏ |
+| Backup GCS | Bỏ, còn B2. Giảm từ hai nơi ngoài máy xuống một | Nhỏ |
+| Terraform state, `infra/gcp` | Lưu bản cuối về máy, chuyển thư mục sang lưu trữ | Nhỏ |
+
+## 5. RAM khi không còn w3
+
+Đo 25/12 11:09, theo request:
+
+| | MiB |
+|---|---|
+| Còn trống trên w1 và w2 | khoảng 3.340 |
+| Pod trên w3 phải dồn về (không tính DaemonSet) | khoảng 5.060 |
+| **Thiếu** | **khoảng 1.720** |
+| Bỏ SQL Server (`mssql`) | bớt 1.024 |
+| Bỏ thêm MySQL và Redis lab trên w1, w2 | bớt khoảng 780 |
+| Còn dư sau khi bỏ cả ba | khoảng 80 |
+
+Dư 80 MiB là quá sát: không đủ cho Job image-scan hay bản preview của demo-app, và mất một worker thì nhiều pod Pending. Muốn rời GCP cho ổn cần thêm một trong các cách:
+
+- **Thêm RAM cho host2** (đang có 16 GB, chỉ còn trống khoảng 1,6 GB): sạch nhất, giữ được cả database lab. Phải kiểm khe RAM còn trống và loại RAM.
+- **Đưa vài pod nhẹ sang cp1** (request mới dùng 34 %): không tốn tiền, nhưng cp1 chạy etcd trên ổ HDD chung nên chỉ nên đưa pod ít ghi đĩa.
+- **Bỏ thêm dịch vụ** ngoài database lab: ít giá trị nhất.
+
+Prometheus và SQL Server lưu dữ liệu trên đĩa của w3 (local-path). Rời GCP là mất lịch sử metric; SQL Server phải dump trước nếu muốn giữ.
+
+## 6. Lịch đề xuất
+
+| Ngày | Việc | Xong khi |
+|---|---|---|
+| 28–31/12 | Viết script tự mở khoá; thử chuyển seal ở namespace tạm, từ snapshot thật | Vault tạm chạy Shamir, đọc được secret, có snapshot nạp lại được |
+| 04–06/01 | Chốt hướng GCP; hỏi chủ thẻ nếu muốn giữ; kiểm khe RAM host2 | Có quyết định ghi vào nhật ký |
+| 07–08/01 | **Chuyển seal thật**, snapshot mới, bật lạnh kiểm lại | `Seal Type shamir`, tự mở sau bật lạnh |
+| 11–13/01 | Đổi token `ghcr-pull` (hạn 13/01). Hướng D: Velero sang B2, ký image bằng GitHub Actions | Một bản demo-app deploy được không cần Jenkins |
+| 14–15/01 | Hướng D: tắt w3 thử trọn một ngày | Mọi app Healthy, không pod nào Pending |
+| 18–21/01 | Dự phòng; dump và tải về những gì còn trên GCP | Không còn gì phụ thuộc GCP |
+| 22/01 | Hết trial | – |
+| 25/01 | Bật lạnh đầu tiên không có GCP | Cụm lên bình thường |
+
+**Ngày chặn: 15/01.** Tới lúc đó chưa chuyển xong seal thì dừng mọi việc khác để làm, hoặc Upgrade để giữ khoá KMS.
+
+## 7. Khi nào đổi ý
+
+- **Chọn B** nếu còn cần trình diễn pipeline Jenkins đầy đủ hoặc w3 sau 22/01, và có người trả khoảng 42 USD/tháng.
+- **Chọn B tạm một tháng** nếu tới 15/01 chưa thêm được RAM mà vẫn muốn giữ database lab.
+- **Giữ KMS** nếu thử ở namespace tạm mà chuyển seal không đạt.
+
+## 8. Cần quyết
+
+1. Có cho chuyển seal Vault sang Shamir không (không phụ thuộc câu 2)?
+2. Rời GCP (D) hay giữ bản cắt bớt (B)? Nếu B, ai trả tiền?
+3. Nếu rời: thêm RAM cho host2, hay bỏ database lab?
+
+## Nguồn
+
+1. [Free Google Cloud features and trial offer](https://docs.cloud.google.com/free/docs/free-cloud-features)
+2. [Google Cloud Free Trial FAQs](https://cloud.google.com/signup-faqs)
+3. [Vault: Seal/Unseal](https://developer.hashicorp.com/vault/docs/concepts/seal), [gcpckms](https://developer.hashicorp.com/vault/docs/configuration/seal/gcpckms), [transit](https://developer.hashicorp.com/vault/docs/configuration/seal/transit)
+4. [Vault: operator raft](https://developer.hashicorp.com/vault/docs/commands/operator/raft)

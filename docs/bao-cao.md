@@ -67,7 +67,7 @@ Số liệu lấy từ [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md).
 
 **Chuyển sang tuần sau**
 - Kiểm lượt host2 tự tắt đầu tiên (sáng 28/12).
-- Tuần 04/01: chốt giữ hay rời Google Cloud và cách mở khoá Vault, trước khi hết trial 22/01/2027.
+- Tuần 04/01: chốt giữ hay rời Google Cloud và cách mở khoá Vault, trước khi hết trial 22/01/2027 ([đề xuất](de-xuat-gcp-vault.md)).
 - 13/01/2027: đổi token `ghcr-pull`.
 
 ## 1. Mục tiêu
