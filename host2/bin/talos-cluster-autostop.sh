@@ -3,7 +3,9 @@
 #   notice : 16:35 (talos-cluster-autostop-notice.timer) bao truoc 15 phut qua Telegram va wall
 #   stop   : 16:50 (talos-cluster-autostop.timer) chay talos-cluster-stop.sh --no-poweroff, bao ket qua
 # 16:50 sau backup 16:45: stop script thay backup < 30 phut thi khong chay lai, backup dang chay thi cho no xong.
-# 24/12: tat cum xong thi tat luon host2 sau 5 phut (huy: ssh kvm-host2 'sudo shutdown -c'). Giu host2 chay khi: tat cum
+# 24/12: tat cum xong thi tat luon host2 sau 10 phut (huy: ssh kvm-host2 'sudo shutdown -c'). 5 phut cuoi systemd tao
+# /run/nologin, khong SSH vao duoc nua, nen chi huy duoc trong 5 phut dau (25/12: truoc hen +5 = khong huy duoc).
+# Giu host2 chay khi: tat cum
 # loi, con VM nao dang bat (vd sql1-3), hoac hom nay co file ~/talos-kvm/.keep-host2. Sang hom sau bat host2 bang tay.
 # Hoan trong ngay:  touch ~/talos-kvm/.skip-autostop   (chi co hieu luc ngay tao file; tat tay sau thi dung stop script)
 # Cum da tat san (cp1, w1, w2 shut off): bo qua, khong bao.
@@ -40,8 +42,8 @@ poweroff_host() {  # in mot dong ket qua; chi hen tat khi chac chan khong con VM
   active=$($V list --name 2>/dev/null) || { echo "KHONG tat host2: khong doc duoc danh sach VM."; return; }
   active=$(grep -v '^$' <<<"$active" | tr '\n' ' ')
   [[ -z $active ]] || { echo "KHONG tat host2: VM con chay: $active"; return; }
-  if sudo -n shutdown -h +5 "talos-cluster-autostop: tat host2" >/dev/null 2>&1; then
-    echo "host2 tu tat sau 5 phut. Huy: ssh kvm-host2 'sudo shutdown -c'"
+  if sudo -n shutdown -h +10 "talos-cluster-autostop: tat host2" >/dev/null 2>&1; then
+    echo "host2 tu tat luc $(date -d '+10 min' +%H:%M). Huy truoc $(date -d '+5 min' +%H:%M) (sau do khong SSH vao duoc): ssh kvm-host2 'sudo shutdown -c'"
   else echo "LOI: khong hen tat duoc host2, tat tay."; fi
 }
 

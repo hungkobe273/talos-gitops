@@ -1,6 +1,6 @@
 # Đề xuất: Google Cloud sau trial và cách mở khoá Vault
 
-Soạn 25/12/2026. Trạng thái: **đề xuất, chưa làm gì**. Chốt trong tuần 04/01/2027.
+Soạn 25/12/2026. Trạng thái: **đề xuất**. Đã thử chuyển seal trên bản sao và cài script tự mở khoá; chưa chuyển Vault thật, chưa đổi gì ở GCP. Chốt trong tuần 04/01/2027.
 
 ## 1. Kết luận
 
@@ -46,17 +46,18 @@ Theo tài liệu [3], phải dừng Vault, cả seal cũ và mới đều phải
 1. Snapshot Vault mới, đưa vào gói offsite.
 2. Trong `platform/vault/values.yaml`, thêm `disabled = "true"` vào khối `seal "gcpckms"` (giữ nguyên các dòng khác), push, chờ Argo CD đồng bộ.
 3. Xoá pod `vault-0` (StatefulSet là `OnDelete` nên pod không tự khởi động lại). Vault lên ở trạng thái sealed.
-4. Chạy `vault operator unseal -migrate` hai lần, mỗi lần nhập một **recovery key**. Recovery keys trở thành khoá mở Shamir [3].
+4. Chạy `vault operator unseal -migrate` hai lần, mỗi lần nhập một **recovery key**. Recovery keys trở thành khoá mở Shamir [3]. Xem log Vault tới khi báo chuyển xong rồi mới đi tiếp (`migration` phải là false).
 5. Kiểm: `vault status` báo `Seal Type shamir`, `Sealed false`; store ESO Valid; đọc được một secret.
-6. Xoá hẳn khối `seal "gcpckms"`, push, xoá pod lần nữa, mở bằng `vault operator unseal` (không `-migrate`).
-7. Bật script tự mở khoá trên host2, xoá pod để thử, rồi thử một lần bật lạnh.
+6. Xoá hẳn khối `seal "gcpckms"`, push, xoá pod lần nữa. `vault-unseal.service` tự mở khoá, không nhập khoá tay: script xoá các khoá đang nhập dở.
+7. Thử một lần bật lạnh.
 8. **Snapshot mới ngay sau khi chuyển**, và nạp thử vào một Vault trống dùng Shamir.
+9. Sửa những chỗ còn nói tới KMS: nội dung cảnh báo `VaultSealed` (`platform/vault/values.yaml`) và `VaultNotReady` (`platform/vault/secrets/prometheusrule.yaml`), `docs/khoi-phuc-tham-hoa.md` mục 7.1. Chỉ gỡ volume và SealedSecret `vault-kms` khi chắc không cần lùi nữa.
 
 Trong lúc chuyển, Vault ngừng vài phút. Secret đã đồng bộ vào Kubernetes vẫn còn nên ứng dụng đang chạy không ảnh hưởng.
 
 **Backup cũ:** snapshot chụp trước khi chuyển vẫn gắn với khoá KMS. Khi KMS mất thì coi như bỏ. Tài liệu lệnh `raft snapshot` không nói rõ trường hợp này [4], nên bước 8 là bắt buộc.
 
-**Lùi:** trước bước 4 thì bỏ `disabled`, push, xoá pod. Sau bước 4, khi KMS còn sống, thì trả cấu hình cũ và khôi phục snapshot ở bước 1. Hết trial thì không lùi được nữa.
+**Lùi:** trước bước 4 thì bỏ `disabled`, push, xoá pod. Sau bước 4, khi KMS còn sống: trả khối seal cũ (bỏ `disabled`), push, xoá pod, chạy `vault operator unseal -migrate` hai lần với cùng khoá; không cần khôi phục snapshot. Đã thử chiều lùi này trên laptop 25/12 (transit thay KMS), chưa thử với KMS thật. Hết trial thì không lùi được nữa.
 
 **Bài thử:** `platform/vault/seal-migration-drill.sh` nạp snapshot mới nhất vào một Vault tạm rồi làm đúng các bước trên; Vault thật chỉ bị đọc.
 
@@ -82,7 +83,7 @@ Chi phí tính theo lịch hiện tại (196 giờ/tháng mỗi VM) và bảng g
 
 - B không tách được Jenkins khỏi w3: KubeSpan tới w3 đi qua `jenkins-1`.
 - C chỉ có ích khi không muốn đụng Vault. Đã chuyển seal thì C gần như không hơn D.
-- Tài khoản dùng thẻ của người khác trong nhóm, nên A, B, C đều cần người đó đồng ý. Tài liệu Google không nói rõ có quay lại trial được sau khi Upgrade hay không.
+- A, B, C đều cần chủ thẻ thanh toán đồng ý. Tài liệu Google không nói rõ có quay lại trial được sau khi Upgrade hay không.
 
 **Thay thế khi rời (hướng D)**
 
@@ -92,7 +93,9 @@ Chi phí tính theo lịch hiện tại (196 giờ/tháng mỗi VM) và bảng g
 | Jenkins, SonarQube | GitHub Actions: đang build sẵn cùng app, phải thêm quét, ký image và bước sửa tag. Kyverno đổi sang khoá ký mới. Quyết định 27/10 (Jenkins là nơi deploy duy nhất) phải đổi theo | Vừa |
 | GitLab | Bỏ | Nhỏ |
 | Velero | Bucket B2 qua API S3 (cần đổi plugin) | Nhỏ |
-| Backup GCS | Bỏ, còn B2. Giảm từ hai nơi ngoài máy xuống một | Nhỏ |
+| Backup GCS | Bỏ, còn B2. Giảm từ hai nơi ngoài máy xuống một. **Phải gỡ drop-in `35-gcs.conf` trên host2 trước khi GCS dừng**: không gỡ thì backup 16:45 báo lỗi, script tắt cụm từ chối tắt, host2 cũng không tự tắt | Nhỏ |
+| Kịch bản mất host2 (`khoi-phuc-tham-hoa.md` mục 5.1: dựng cụm tạm trên GCP) | Viết lại cho máy khác hoặc nhà cung cấp khác | Vừa |
+| Phần phụ của w3: `kubespan-wstunnel`, `gcp-tunnel-*`, `gcp-tools`, `descheduler-w3`, mục `w3_tunnel` của watchdog | Gỡ, nếu không sẽ báo động giả | Nhỏ |
 | Terraform state, `infra/gcp` | Lưu bản cuối về máy, chuyển thư mục sang lưu trữ | Nhỏ |
 
 ## 5. RAM khi không còn w3
@@ -114,18 +117,20 @@ Dư 80 MiB là quá sát: không đủ cho Job image-scan hay bản preview củ
 - **Đưa vài pod nhẹ sang cp1** (request mới dùng 34 %): không tốn tiền, nhưng cp1 chạy etcd trên ổ HDD chung nên chỉ nên đưa pod ít ghi đĩa.
 - **Bỏ thêm dịch vụ** ngoài database lab: ít giá trị nhất.
 
-Prometheus và SQL Server lưu dữ liệu trên đĩa của w3 (local-path). Rời GCP là mất lịch sử metric; SQL Server phải dump trước nếu muốn giữ.
+Prometheus và SQL Server lưu dữ liệu trên đĩa của w3 (local-path). Rời GCP là mất lịch sử metric; SQL Server phải dump trước nếu muốn giữ. Cả hai còn bị ghim cứng vào w3 (`requiredDuringScheduling`), nên phải bỏ ràng buộc và tạo PVC mới ở w1 hoặc w2 trước khi tắt w3; không làm thì hai pod đứng Pending.
+
+RAM không phải giới hạn duy nhất: Prometheus dồn về là ghi thêm lên ổ HDD duy nhất của host2, vốn đã là điểm nghẽn. Phải đo I/O trong ngày thử tắt w3. Lắp thêm RAM xong còn phải tăng RAM cho VM w1 và w2.
 
 ## 6. Lịch đề xuất
 
 | Ngày | Việc | Xong khi |
 |---|---|---|
-| 28–31/12 | Viết script tự mở khoá; thử chuyển seal ở namespace tạm, từ snapshot thật | Vault tạm chạy Shamir, đọc được secret, có snapshot nạp lại được |
+| 25/12 | Viết và cài script tự mở khoá; thử chuyển seal ở namespace tạm, từ snapshot thật | **Xong** |
 | 04–06/01 | Chốt hướng GCP; hỏi chủ thẻ nếu muốn giữ; mua RAM cho host2 nếu rời | Có quyết định ghi vào nhật ký |
 | 07–08/01 | **Chuyển seal thật**, snapshot mới, bật lạnh kiểm lại | `Seal Type shamir`, tự mở sau bật lạnh |
 | 11–13/01 | Đổi token `ghcr-pull` (hạn 13/01). Hướng D: Velero sang B2, ký image bằng GitHub Actions | Một bản demo-app deploy được không cần Jenkins |
-| 14–15/01 | Hướng D: tắt w3 thử trọn một ngày | Mọi app Healthy, không pod nào Pending |
-| 18–21/01 | Dự phòng; dump và tải về những gì còn trên GCP | Không còn gì phụ thuộc GCP |
+| 14–15/01 | Hướng D: chuyển Prometheus và SQL Server khỏi w3, rồi tắt w3 thử trọn một ngày | Mọi app Healthy, không pod nào Pending |
+| 18–21/01 | Gỡ drop-in backup GCS trên host2; dump và tải về những gì còn trên GCP | Không còn gì phụ thuộc GCP |
 | 22/01 | Hết trial | – |
 | 25/01 | Bật lạnh đầu tiên không có GCP | Cụm lên bình thường |
 

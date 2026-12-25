@@ -167,7 +167,7 @@ if (( already_off )); then
 elif (( vms_off )); then mark_planned stopped; fi   # con VM chua tat: dau "stopping" tu het han sau 20 phut roi watchdog bao
 
 # 4 (04/12). Tat host2. Chi khi ca 3 VM da shut off va khong con VM nao khac dang chay. Hen 1 phut de lenh ssh
-# kip tra ve; huy trong 1 phut do: ssh kvm-host2 'sudo shutdown -c'. Sang hom sau Hung bat host2 bang tay.
+# kip tra ve; huy trong 1 phut do chi duoc tu phien SSH dang mo (dang nhap moi bi /run/nologin chan): sudo shutdown -c. Sang hom sau Hung bat host2 bang tay.
 if [[ $POWEROFF == ask ]]; then
   if [[ -r /dev/tty ]] && read -rp "$(ts) tat host2? [y/N] " ans </dev/tty; then
     [[ $ans =~ ^[yY] ]] && POWEROFF=1 || POWEROFF=0
@@ -179,7 +179,7 @@ fi
 running=$($V list --name --state-running 2>/dev/null | grep -v '^$' | tr '
 ' ' ')
 if (( vms_off )) && [[ -z $running ]]; then
-  sudo -n shutdown -h +1 "talos-cluster-stop: tat host2" >/dev/null 2>&1     && say "host2 se tat sau 1 phut (huy: sudo shutdown -c)"     || say "LOI: khong hen tat duoc host2"
+  sudo -n shutdown -h +1 "talos-cluster-stop: tat host2" >/dev/null 2>&1     && say "host2 se tat sau 1 phut (huy tu phien SSH dang mo: sudo shutdown -c)"     || say "LOI: khong hen tat duoc host2"
 else
   say "KHONG tat host2: VM con chay: ${running:-?}"
   exit 1

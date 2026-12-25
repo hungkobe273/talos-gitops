@@ -37,8 +37,14 @@ send() {
 latest() {
   local repo=$1 cur=$2 json
   # --compressed: 50 ban cua Talos con khoang 1 MB thay vi hon 4,9 MB (25/12: mang sang cham, qua 20 giay)
-  json=$(curl -fsS --compressed --retry 1 --max-time 20 -H 'Accept: application/vnd.github+json' \
-    "https://api.github.com/repos/$repo/releases?per_page=50") || return 1
+  # Thu lai bang vong lap, khong dung --retry: curl khong bo phan da tai do o stdout, JSON se hong.
+  local try
+  for try in 1 2; do
+    json=$(curl -fsS --compressed --max-time 20 -H 'Accept: application/vnd.github+json' \
+      "https://api.github.com/repos/$repo/releases?per_page=50") && break
+    [[ $try == 1 ]] || return 1
+    sleep 3
+  done
   # Script python qua -c, du lieu GitHub qua stdin (qua bien moi truong thi vuot gioi han do dai).
   python3 -c '
 import json, re, sys

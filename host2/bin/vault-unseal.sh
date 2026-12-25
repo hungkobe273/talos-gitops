@@ -14,7 +14,7 @@ export KUBECONFIG="${KUBECONFIG:-$HOME/talos-kvm/kubeconfig}"
 INIT=${INIT_FILE:-$HOME/talos-kvm/vault-init.json}
 OFF=${OFF_FILE:-$HOME/talos-kvm/.vault-unseal-off}
 INTERVAL=${INTERVAL:-15}
-BACKOFF=${BACKOFF:-300}   # mo that bai: doi 5 phut, khong thu don dap
+BACKOFF=${BACKOFF:-300}   # 3 lan lien tiep mo that bai: doi 5 phut, khong thu don dap
 KC="kubectl --request-timeout=10s"
 say() { echo "$*"; }
 vexec() { timeout 30 $KC -n vault exec -i vault-0 -c vault -- "$@"; }
@@ -66,13 +66,15 @@ run_once() {
 case ${1:-} in
   once) run_once; rc=$?; say "$MSG"; ((rc == 0)) ;;
   loop)
-    last=""; say "bat dau, moi ${INTERVAL}s"
+    last=""; fails=0; say "bat dau, moi ${INTERVAL}s"
     while :; do
       run_once; rc=$?
       # chi ghi log khi noi dung doi, de journal khong day
       [[ $MSG == "$last" ]] || say "$MSG"
       last=$MSG
-      if ((rc == 1)); then sleep "$BACKOFF"; last=""; else sleep "$INTERVAL"; fi
+      # loi thoang qua (pod restart giua chung) thi thu lai ngay lan sau; khoa sai that thi gian ra
+      if ((rc == 1)); then fails=$((fails + 1)); elif ((rc == 0)); then fails=0; fi
+      if ((fails >= 3)); then sleep "$BACKOFF"; last=""; fails=0; else sleep "$INTERVAL"; fi
     done ;;
   *) echo "dung: $0 loop|once" >&2; exit 2 ;;
 esac

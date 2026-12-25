@@ -165,7 +165,7 @@ push code (talos-demo-app)
 **Chuỗi cung ứng**
 - Kyverno chỉ nhận image ký bằng khoá Jenkins; 2 bản, có PDB.
 - ZAP baseline quét bản preview trước khi chuyển traffic.
-- Quét image đang chạy hằng ngày: 25/12 09:56 57 image, **0 CVE CRITICAL** ngoài 6 mục bỏ qua có hạn, mỗi mục có lý do trong `platform/image-scan/image-scan.yaml`:
+- Quét image đang chạy hằng ngày: 25/12 09:56 57 image, **0 CVE CRITICAL** ngoài 3 mục bỏ qua có hạn, mỗi mục có lý do trong `platform/image-scan/image-scan.yaml`:
   - grpc-gateway (CVE-2026-37236): hết từ 23/12, đã nâng coredns 1.15.0 và kube-state-metrics 2.21.0;
   - samba trong image Longhorn (1.13.1 vẫn còn): tới 31/01/2027;
   - certifi, Go stdlib trong image MySQL: tới 31/01/2027;
@@ -202,7 +202,7 @@ push code (talos-demo-app)
   1. backup nếu chưa có lần thành công trong 30 phút gần nhất, lỗi thì không tắt;
   2. thu Grafana, Vault về 0 để Longhorn tách volume sạch;
   3. tắt w3, rồi cp1, w1, w2; thêm `--poweroff` thì tắt cả host2.
-- Từ 16/12 cụm tự tắt 16:50 T2–T6 (báo Telegram 16:35). Từ 25/12 host2 cũng tự tắt 5 phút sau khi cụm tắt xong; giữ host2 chạy trong ngày bằng `~/talos-kvm/.keep-host2`, còn VM nào bật thì không tắt.
+- Từ 16/12 cụm tự tắt 16:50 T2–T6 (báo Telegram 16:35). Từ 25/12 host2 cũng tự tắt 10 phút sau khi cụm tắt xong (huỷ được trong 5 phút đầu); giữ host2 chạy trong ngày bằng `~/talos-kvm/.keep-host2`, còn VM nào bật thì không tắt.
 
 **Backup**
 

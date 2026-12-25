@@ -67,13 +67,14 @@ unseal() {  # key number, true|false = migrate. Key as JSON on stdin, the answer
 print(json.dumps({"key": json.load(open(sys.argv[1]))["recovery_keys_b64"][int(sys.argv[2])], "migrate": sys.argv[3] == "true"}))' \
     "$INIT" "$1" "$2" | x vault write -format=json sys/unseal - >/dev/null
 }
-# Number of secrets in kv/ and one hash over all of them (paths and values); $1 = real|drill
+# Number of secrets in kv/ and one hash over all of them (paths and values); values never touch a file. $1 = real|drill
 FP='
 walk() { vault kv list "$1" </dev/null | tail -n +3 | while read -r k; do case $k in */) walk "$1$k" ;; *) echo "$1$k" ;; esac; done; }
 walk kv/ | sort > /tmp/fp.paths
-while read -r p; do echo "$p"; vault kv get -format=json -field=data "$p" </dev/null || echo ERROR; done < /tmp/fp.paths > /tmp/fp.all
-if grep -q "^ERROR" /tmp/fp.all || [ ! -s /tmp/fp.paths ]; then echo unreadable; else echo "$(wc -l < /tmp/fp.paths) $(sha256sum < /tmp/fp.all | cut -c1-16)"; fi
-rm -f /tmp/fp.paths /tmp/fp.all'
+rm -f /tmp/fp.err
+h=$(while read -r p; do echo "$p"; vault kv get -format=json -field=data "$p" </dev/null || touch /tmp/fp.err; done < /tmp/fp.paths | sha256sum | cut -c1-16)
+if [ -e /tmp/fp.err ] || [ ! -s /tmp/fp.paths ]; then echo unreadable; else echo "$(wc -l < /tmp/fp.paths) $h"; fi
+rm -f /tmp/fp.paths /tmp/fp.err'
 fp() {
   local target
   if [[ $1 == real ]]; then target="-n vault exec -i vault-0 -c vault"; else target="-n $ns exec -i $pod"; fi
@@ -222,10 +223,10 @@ check "5 snapshot after the migration, restored without KMS"
 # Did a key reach a log? Patterns over stdin
 keys() { python3 -c 'import json,sys
 d = json.load(open(sys.argv[1])); print("\n".join(d["recovery_keys_b64"] + d["recovery_keys_hex"] + [d["root_token"]]))' "$INIT" | tr -d '\r'; }
-n=$(keys | x sh -c 'cat /vault/audit/* 2>/dev/null > /tmp/a; grep -c -F -f - /tmp/a; rm -f /tmp/a' | tr -d '\r' || true)
+n=$(keys | x sh -c 'cat /vault/audit/* 2>/dev/null > /tmp/a; if [ -s /tmp/a ]; then grep -c -F -f - /tmp/a; else echo empty; fi; rm -f /tmp/a' | tr -d '\r' || true)
 kubectl -n $ns logs $pod > "$W/vault.log"
 l=$(grep -c -F -f <(keys) "$W/vault.log" || true)
-[[ ${n:-0} == 0 && $l == 0 ]] || die "a key or token appears in the audit log ($n) or server log ($l)"
+[[ $n == 0 && $l == 0 ]] || die "key search failed, or a key or token appears: audit log (${n:-no answer}), server log ($l)"
 say "OK   no key or token in the server log or audit log"
 say "PASS: migration to Shamir works, and a backup taken after it opens without KMS"
 
@@ -237,4 +238,6 @@ six() {
   [[ $(st sealed) == false && $(fp drill) == "$want" ]]
 }
 if (trap - EXIT; six) >"$W/six.out" 2>&1; then say "6 a pre-migration snapshot DID open without KMS"
-else say "6 as expected, a pre-migration snapshot does not open without KMS: old backups end with the KMS key"; fi
+elif kubectl -n $ns logs $pod 2>/dev/null | grep -q "cannot seal migrate from"; then
+  say "6 as expected, a pre-migration snapshot does not open without KMS: old backups end with the KMS key"
+else say "6 not proven: the pre-migration snapshot did not open, but not for the expected reason. See $W/six.out"; fi
