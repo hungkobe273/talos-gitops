@@ -60,7 +60,7 @@ server:
         hosts:
           - vault.talos.internal
 
-  # KMS service-account key, mounted at /vault/userconfig/vault-kms/credentials.json.
+  # KMS service-account key: unused since 28/12 (Shamir), kept to go back to the KMS seal and to open snapshots taken before 28/12.
   extraVolumes:
     - type: secret
       name: vault-kms
@@ -91,14 +91,7 @@ server:
           path = "/vault/data"
         }
 
-        seal "gcpckms" {
-          disabled    = "true"
-          credentials = "/vault/userconfig/vault-kms/credentials.json"
-          project     = "project-df6719af-b37c-4a54-b3b"
-          region      = "asia-southeast1"
-          key_ring    = "talos-vault"
-          crypto_key  = "vault-unseal"
-        }
+        # Shamir seal since 28/12: no seal block. vault-unseal.service on host2 opens Vault (host2/bin/vault-unseal.sh).
 
         telemetry {
           prometheus_retention_time = "30s"
@@ -119,15 +112,15 @@ serverTelemetry:
     enabled: true
     rules:
       - alert: VaultSealed
-        # After a restart the KMS auto-unseal takes seconds; 5 minutes sealed means KMS or
-        # its credentials are broken, and apps cannot refresh their secrets.
+        # After a restart vault-unseal.service on host2 opens Vault in under a minute; 5 minutes
+        # sealed means that service is broken or paused, and apps cannot refresh their secrets.
         expr: vault_core_unsealed == 0
         for: 5m
         labels:
           severity: critical
         annotations:
           summary: "Vault {{ $labels.pod }} is sealed"
-          description: "Check GCP KMS access (SealedSecret vault-kms, roles on key talos-vault/vault-unseal) and vault-0 logs."
+          description: "On host2: systemctl status vault-unseal, journalctl -u vault-unseal -n 20, file ~/talos-kvm/.vault-unseal-off must not exist. By hand: ~/bin/vault-unseal.sh once."
       - alert: VaultDown
         expr: absent(vault_core_unsealed)
         for: 10m

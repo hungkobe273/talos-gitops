@@ -4,12 +4,11 @@
 #
 # - 1 server pod, integrated Raft storage on Longhorn since 10/11 (local-path-retain before; Raft, not "file", so
 #   `vault operator raft snapshot save` works for the 16:45 backup).
-# - Auto-unseal with GCP Cloud KMS (key talos-vault/vault-unseal, asia-southeast1):
-#   the cluster is shut down every evening, so Vault would otherwise come up sealed.
-#   KMS credentials = SealedSecret vault/vault-kms (service account vault-unseal,
-#   role cryptoKeyEncrypterDecrypter on that one key only).
+# - Shamir seal since 28/12 (3 keys, 2 needed; GCP KMS before): the cluster is shut down every evening, so
+#   vault-unseal.service on host2 opens Vault after each start. No Internet needed.
+#   SealedSecret vault/vault-kms and the KMS key are kept to go back and to open snapshots from before 28/12.
 # - Injector off: apps get secrets through External Secrets Operator instead.
-# - Init (once, by hand) creates recovery keys + root token; store them like the GPG key.
+# - Init (once, by hand) created the keys + root token; store them like the GPG key.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -30,7 +29,7 @@ spec:
     - repoURL: git@github.com:hungkobe273/talos-gitops.git
       targetRevision: main
       ref: values
-    # SealedSecret with the KMS service-account key.
+    # SealedSecret with the (unused since 28/12) KMS service-account key.
     - repoURL: git@github.com:hungkobe273/talos-gitops.git
       targetRevision: main
       path: platform/vault/secrets
