@@ -1,6 +1,6 @@
 # Khôi phục MySQL lab
 
-Soạn 24/12/2026. Trạng thái: mục 1 đã diễn tập trên cụm 24/12, PASS (`DELETE` sai 50 dòng, lấy lại đủ kể cả 2 dòng ghi sau dump). Sau đó script được sửa theo audit; bản hiện tại đã chạy lại mục 1 trên cụm 25/12, PASS, và chạy `apply` lần hai thì bị từ chối. Mục 2 (`restore-empty.sh`) mới thử với MySQL 8.4.13 bằng Docker trên laptop, **chưa chạy trên cụm**.
+Soạn 24/12/2026. Trạng thái: mục 1 đã diễn tập trên cụm 24/12, PASS (`DELETE` sai 50 dòng, lấy lại đủ kể cả 2 dòng ghi sau dump). Sau đó script được sửa theo audit; bản hiện tại đã chạy lại mục 1 trên cụm 25/12, PASS, và chạy `apply` lần hai thì bị từ chối. Mục 2b (mất một pod, `restore-empty.sh one`) đã diễn tập trên cụm 28/12, PASS: 2 phút 14 giây từ lúc mất volume tới khi replica đủ dữ liệu. Mục 2a (mất cả hai pod, `both`) mới thử với MySQL 8.4.13 bằng Docker trên laptop, **chưa chạy trên cụm**.
 
 ## Chọn cách nào
 
@@ -106,3 +106,11 @@ ssh kvm-host2 'cd ~/talos-gitops && git pull -q --rebase && bash platform/mysql/
 ```
 
 2. Làm mục 1 từ bước `prepare`. Đúng thì số dòng bằng lúc dump cộng 2.
+
+**Mất volume của replica (mục 2b)**, khoảng 3 phút. Script tự kiểm điều kiện, làm trống replica, chạy `restore-empty.sh one` rồi so hai pod:
+
+```bash
+ssh kvm-host2 'date +%T; bash ~/talos-gitops/platform/mysql/drill-empty-replica.sh; date +%T'
+```
+
+PV cũ còn lại ở trạng thái Released, dữ liệu vẫn nằm trên đĩa của worker; xoá tay khi không cần nữa.
