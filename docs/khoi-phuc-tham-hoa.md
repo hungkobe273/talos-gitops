@@ -146,7 +146,7 @@ Cần: snapshot `vault-*.snap` chụp từ 28/12/2026 09:15 trở đi (bản đ�
 
 Snapshot chụp trước 28/12/2026 09:15 cần cấu hình có khối `seal "gcpckms"` (lấy lại từ Git, trước commit 18ae742) và khoá KMS còn sống; init bằng `-recovery-shares=1 -recovery-threshold=1`, Vault tự mở sau khi restore.
 
-Diễn tập với backup thật: `bash ~/talos-gitops/platform/vault/restore-drill.sh` trên host2 (Vault tạm, tự dọn; viết 28/12, chưa chạy). Mẫu lệnh khác: bước 5 của `platform/vault/seal-migration-drill.sh` (nạp snapshot vào Vault Shamir trống, đạt 25/12 trên bản sao). Diễn tập kiểu KMS: `TTS_QTDV/design/vault-drill-longhorn/drill.sh` (10/11, 59 giây).
+Diễn tập với backup thật: `bash ~/talos-gitops/platform/vault/restore-drill.sh` trên host2 (Vault tạm, tự dọn; 28/12 PASS sau 43 giây). Mẫu lệnh khác: bước 5 của `platform/vault/seal-migration-drill.sh` (nạp snapshot vào Vault Shamir trống, đạt 25/12 trên bản sao). Diễn tập kiểu KMS: `TTS_QTDV/design/vault-drill-longhorn/drill.sh` (10/11, 59 giây).
 
 ### 7.2 Keycloak
 

@@ -39,7 +39,7 @@ Trial hết khi tiêu hết 300 USD hoặc sau 90 ngày [1]. Ngày giờ chính 
 
 Về bảo mật, đề xuất này gần như không đổi mức hiện tại: `vault-init.json` vốn đã nằm trên host2 (quyền 600) và trong gói backup mã hoá GPG. Điểm khác là sau khi chuyển, chính file đó mở được khoá, nên ai có quyền trên host2 là mở được Vault. Với production nên dùng KMS hoặc HSM.
 
-**Đã chuyển Vault thật 28/12/2026** bằng `platform/vault/seal-migrate.sh`: 09:14:32 xoá pod, 09:15:08 Vault mở với seal Shamir (36 giây); 09:25:15 bỏ khối KMS và xoá pod lần nữa, `vault-unseal.service` tự mở, Ready 09:25:53 (38 giây). `kv/` không đổi. Snapshot đầu tiên sau khi chuyển: 09:40, đã vào gói offsite B2 và GCS. Còn lại: bước 7 (bật lạnh, sáng 29/12) và phần nạp thử snapshot thật ở bước 8. Khoá KMS, service account và SealedSecret `vault-kms` còn giữ.
+**Đã chuyển Vault thật 28/12/2026** bằng `platform/vault/seal-migrate.sh`: 09:14:32 xoá pod, 09:15:08 Vault mở với seal Shamir (36 giây); 09:25:15 bỏ khối KMS và xoá pod lần nữa, `vault-unseal.service` tự mở, Ready 09:25:53 (38 giây). `kv/` không đổi. Snapshot đầu tiên sau khi chuyển: 09:40, đã vào gói offsite B2 và GCS. Nạp thử snapshot đó vào Vault trống, không KMS: PASS 09:50 (`restore-drill.sh`). Còn lại: bước 7 (bật lạnh, sáng 29/12). Khoá KMS, service account và SealedSecret `vault-kms` còn giữ.
 
 **Các bước chuyển** (Vault 2.2.2, 1 pod, Raft; recovery keys 3 phần, cần 2)
 
