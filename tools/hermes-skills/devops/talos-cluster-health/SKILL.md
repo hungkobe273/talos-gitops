@@ -25,7 +25,7 @@ Write the whole answer in the user's language: if the user wrote Vietnamese, ans
 ## Pitfalls
 - Exit code 2 / `API: UNREACHABLE`: the cluster is off (host2 powered off, or the morning cold start has not finished, often until about 09:00) or the kubeconfig is wrong. Do not retry in a loop.
 - `COLD START: control plane Ready since HH:MM` appears for 2 hours after the morning start. Restarts in the first 10 minutes after the nodes came up are listed as `more during the cold start (expected)` and are not counted (an `OOMKilled` restart is always counted); do not report them as a problem. Warning events from the first 30 minutes after that time (Unhealthy, FailedMount, NetworkNotReady) are the same start: say the count once, as a consequence of the cold start, not as separate problems.
-- `VAULT: NOT READY` usually means sealed or the pod is restarting; it unseals itself through GCP KMS. External Secrets then retries on its own (up to ~16 minutes back-off).
+- `VAULT: NOT READY` usually means sealed or the pod is restarting; `vault-unseal.service` on host2 unseals it within a minute (Shamir keys since 28/12, no GCP). External Secrets then retries on its own (up to ~16 minutes back-off).
 - Longhorn volumes that are `detached` are skipped on purpose (Grafana/Vault scaled to 0 in the evening).
 - Warning events are counts by reason and object only; the script cannot tell why they happened. Do not guess a cause
   (no "rollout", "cold start" or "expected" unless the output itself shows a restart or a recent cold start).

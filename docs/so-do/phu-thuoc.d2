@@ -10,7 +10,7 @@ title: |md
 app: "demo-app\nđọc .env" {class: ungdung}
 eso: "External Secrets" {class: baomat}
 vault: "Vault (trong cụm)" {class: baomat; icon: ${si}/vault; label.near: top-center; icon.near: bottom-center; height: 130}
-kms: "Google Cloud KMS\nkhoá unseal" {class: baomat; icon: ${si}/googlecloud; label.near: top-center; icon.near: bottom-center; height: 130}
+unseal: "vault-unseal.service\ntrên host2" {class: baomat; icon: ${si}/linux; label.near: top-center; icon.near: bottom-center; height: 130}
 keycloak: "Keycloak\nSSO 10 công cụ" {class: danhtinh; icon: ${cncf}/keycloak/icon/color/keycloak-icon-color.svg; label.near: top-center; icon.near: bottom-center; height: 130}
 supabase: "Supabase PostgreSQL" {class: db; icon: ${si}/supabase; label.near: top-center; icon.near: bottom-center; height: 130}
 argocd: "Argo CD" {class: nentang; icon: ${cncf}/argo/icon/color/argo-icon-color.svg; label.near: top-center; icon.near: bottom-center; height: 130}
@@ -23,7 +23,7 @@ ghcr: "GHCR\nimage demo-app, Keycloak" {class: db; icon: ${si}/github; label.nea
 
 app -> eso: "Secret demo-app-env" {class: phu}
 eso -> vault: "đọc secret" {class: phu}
-vault -> kms: "unseal mỗi lần khởi động" {class: luong}
+unseal -> vault: "mở khoá Shamir, không cần Internet" {class: luong}
 keycloak -> supabase: "DB (JDBC, TLS)" {class: luong}
 argocd -> github: "đọc trạng thái mong muốn" {class: luong}
 am -> tg: "gửi cảnh báo" {class: luong}
@@ -32,7 +32,7 @@ app -> ghcr: "kéo image khi tạo pod mới" {class: luong}
 keycloak -> ghcr: "kéo image khi tạo pod mới" {class: luong}
 
 note: |md
-  - Sáng 28/10 host2 mất Internet: Vault không unseal, Argo CD không đọc được Git, Keycloak không vào DB. Có mạng lại thì tự hồi phục.
+  - Sáng 28/10 host2 mất Internet: Vault không unseal, Argo CD không đọc được Git, Keycloak không vào DB. Có mạng lại thì tự hồi phục. Từ 28/12 Vault dùng seal Shamir, không còn cần Internet để mở khoá.
   - Cảnh báo VaultDown và VaultNotReady (quá 10 phút) gửi Telegram; 13/11 cả hai bắn đúng trong sự cố Vault, chỉ thiếu người xem.
   - Từ khi bỏ Harbor (09/11), mất Internet thì pod mới của demo-app, Keycloak không kéo được image; pod đang chạy và image đã có trên node không ảnh hưởng.
   - Sau mỗi lần Vault dừng, External Secrets lùi thời gian thử lại; từ 10/11 watchdog trên host2 annotate store và ExternalSecret khi Vault đã lên lại.

@@ -1,6 +1,6 @@
 # Đề xuất: Google Cloud sau trial và cách mở khoá Vault
 
-Soạn 25/12/2026. Trạng thái: **đề xuất**. Đã thử chuyển seal trên bản sao và cài script tự mở khoá; chưa chuyển Vault thật, chưa đổi gì ở GCP. Chốt trong tuần 04/01/2027.
+Soạn 25/12/2026. Trạng thái: **đề xuất**. Chưa đổi gì ở GCP. **Phần Vault đã làm xong 28/12/2026** (mục 3). Phần GCP chốt trong tuần 04/01/2027.
 
 ## 1. Kết luận
 
@@ -38,6 +38,8 @@ Trial hết khi tiêu hết 300 USD hoặc sau 90 ngày [1]. Ngày giờ chính 
 | KMS của hãng khác | chưa tra giá | Gần như đổi tương đương | Lại cần tài khoản, thẻ, Internet | Không nên cho lab |
 
 Về bảo mật, đề xuất này gần như không đổi mức hiện tại: `vault-init.json` vốn đã nằm trên host2 (quyền 600) và trong gói backup mã hoá GPG. Điểm khác là sau khi chuyển, chính file đó mở được khoá, nên ai có quyền trên host2 là mở được Vault. Với production nên dùng KMS hoặc HSM.
+
+**Đã chuyển Vault thật 28/12/2026** bằng `platform/vault/seal-migrate.sh`: 09:14:32 xoá pod, 09:15:08 Vault mở với seal Shamir (36 giây); 09:25:15 bỏ khối KMS và xoá pod lần nữa, `vault-unseal.service` tự mở, Ready 09:25:53 (38 giây). `kv/` không đổi. Snapshot đầu tiên sau khi chuyển: 09:40, đã vào gói offsite B2 và GCS. Còn lại: bước 7 (bật lạnh, sáng 29/12) và phần nạp thử snapshot thật ở bước 8. Khoá KMS, service account và SealedSecret `vault-kms` còn giữ.
 
 **Các bước chuyển** (Vault 2.2.2, 1 pod, Raft; recovery keys 3 phần, cần 2)
 

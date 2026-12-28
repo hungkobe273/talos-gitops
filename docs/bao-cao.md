@@ -13,7 +13,7 @@ Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch v�
 - **CI/CD:** Jenkins trên Google Cloud quét bảo mật, build, ký image, rồi sửa tag trong repo. Argo CD triển khai blue-green có smoke test, phân tích tỉ lệ lỗi và quét ZAP.
 - **Bảo mật:**
   - Kyverno chỉ cho chạy image có chữ ký của Jenkins; quét image đang chạy hằng ngày: 25/12 **0 image có CVE CRITICAL** ngoài danh sách bỏ qua có hạn (mục 5);
-  - secret ở Vault (tự unseal bằng GCP KMS) và Sealed Secrets, không có secret dạng rõ trong Git.
+  - secret ở Vault (seal Shamir, host2 tự mở khoá) và Sealed Secrets, không có secret dạng rõ trong Git.
 - **Vận hành:**
   - bật/tắt cụm theo giờ làm bằng script có kiểm tra;
   - backup hằng ngày, mã hoá, lên Backblaze B2 và Google Cloud Storage;
@@ -92,7 +92,7 @@ Dựng và vận hành một cụm Kubernetes theo cách làm của môi trườ
 
 - Mạng: VM on-prem dùng mạng NAT `10.10.10.0/24` trên host2. Truy cập từ LAN qua HAProxy trên host2, chứng chỉ do CA nội bộ `talos-internal-ca` cấp.
 - Phần mềm nền: Talos **v1.14.7** (27/11), Kubernetes **v1.37.2** (16/11), Flannel v0.28.11, KubePrism, VIP Layer 2, Longhorn 1.13.1 (22/12).
-- Google Cloud qua Terraform (`infra/gcp`, state ở bucket GCS): VM w3, jenkins-1, gitlab-1; firewall; IP tĩnh; khoá KMS của Vault; 3 bucket (Velero, backup ngoài máy, Terraform state); lịch tắt bật VM; Cloud SQL thử cho Keycloak. Credit Free Trial hết 22/01/2027.
+- Google Cloud qua Terraform (`infra/gcp`, state ở bucket GCS): VM w3, jenkins-1, gitlab-1; firewall; IP tĩnh; khoá KMS cũ của Vault (không dùng từ 28/12, giữ để lùi); 3 bucket (Velero, backup ngoài máy, Terraform state); lịch tắt bật VM; Cloud SQL thử cho Keycloak. Credit Free Trial hết 22/01/2027.
 
 ## 3. Dịch vụ đã triển khai
 
@@ -107,7 +107,7 @@ Dựng và vận hành một cụm Kubernetes theo cách làm của môi trườ
 | | cert-manager (+ issuers) | v1.21.3 | Cấp chứng chỉ từ CA nội bộ | w3 (ưu tiên) |
 | Đăng nhập | Keycloak | 26.8.2 (image tự build) | SSO: OIDC, SAML; nhóm `talos-admins`, `talos-viewers`; DB trên Supabase | w3 (ưu tiên) |
 | | oauth2-proxy | v7.15.6 | Chắn đăng nhập cho Prometheus, Alertmanager, VictoriaLogs | w3 (ưu tiên) |
-| Secret | Vault | 2.2.2 | Kho secret ứng dụng (KV v2), tự unseal bằng GCP KMS, audit log, dữ liệu trên Longhorn | on-prem |
+| Secret | Vault | 2.2.2 | Kho secret ứng dụng (KV v2), seal Shamir, host2 tự mở khoá (từ 28/12, trước là GCP KMS), audit log, dữ liệu trên Longhorn | on-prem |
 | | External Secrets | v2.14.0 | Đưa secret từ Vault vào pod | w3 (ưu tiên) |
 | | Sealed Secrets | | Secret hạ tầng trong Git ở dạng mã hoá | w3 |
 | Chính sách | Kyverno | v1.19.2 | Chỉ nhận image demo-app ký bằng khoá Jenkins; 2 bản | on-prem |
@@ -211,7 +211,7 @@ push code (talos-demo-app)
 | Nội dung | snapshot etcd, dump DB Keycloak, snapshot Vault, khoá Sealed Secrets, CA nội bộ | Gần nhất OK 25/12 09:16 |
 | Ngoài máy | gói mã hoá GPG lên Backblaze B2 và GCS | OK |
 | Object Kubernetes | Velero 09:30 T2–T6 lên GCS, giữ 30 ngày | Diễn tập khôi phục toàn cụm lên GCP 05/11: RTO khoảng 51–54 phút, RPO 6–7 phút |
-| Khôi phục Vault | snapshot vào Vault mới cùng khoá KMS | Diễn tập 29/10, 10/11: 59 giây |
+| Khôi phục Vault | snapshot vào Vault mới; snapshot trước 28/12 cần khoá KMS, từ 28/12 cần khoá Shamir | Diễn tập 29/10, 10/11: 59 giây |
 | Khôi phục MySQL lab | dump hằng ngày; quy trình ở [khoi-phuc-mysql.md](khoi-phuc-mysql.md) | Diễn tập 23/12 (pod trống, khoảng 2 phút) và 24/12, 25/12 (đè lên primary, ghi bị chặn 5 và 8 giây) |
 | Khôi phục etcd | quy trình ở [khoi-phuc-tham-hoa.md](khoi-phuc-tham-hoa.md) | Chưa diễn tập |
 | Cảnh báo | Telegram khi một bước lỗi; watchdog báo khi backup cũ hơn 26 giờ | Đã thử |
@@ -291,7 +291,7 @@ push code (talos-demo-app)
 - **Một ổ HDD cho cả cụm:** etcd chậm khi khởi động lạnh hoặc rollout lớn.
 - **Một control plane:** mất cp1 là mất API; etcd 1 member.
 - **Một máy vật lý:** ổ đĩa đã chạy khoảng 59.700 giờ (23/12, SMART chưa có lỗi; watchdog kiểm `disk_health`); backup đã có bản ngoài máy.
-- **Phụ thuộc Internet qua portal công ty:** mất mạng thì Vault không unseal, Keycloak không vào DB, Argo CD không đọc Git.
+- **Phụ thuộc Internet qua portal công ty:** mất mạng thì Keycloak không vào DB, Argo CD không đọc Git.
 - **w3 phụ thuộc đường hầm qua jenkins-1:** jenkins-1 tắt hoặc tunnel rớt là w3 mất kết nối. Prometheus ghim trên w3 nên không có metric khi w3 mất; khi đó pod ưu tiên w3 dồn về w1/w2. Sau khi hạ request 22/12, tính theo request thì phần còn lại vừa sát: 22/12 dư khoảng 100 MiB, tính lại 23/12 thiếu khoảng 64 MiB, nên vài pod phụ (ưu tiên 0) có thể Pending; nhóm `talos-core` vẫn đủ chỗ.
 - **Volume Longhorn chưa có nơi backup riêng:** Vault có snapshot hằng ngày, Grafana chỉ có 2 bản sao trên cùng ổ HDD (dashboard dựng lại từ Git). Longhorn không hỗ trợ hạ phiên bản.
 - **Log dịch vụ Talos** (etcd, kubelet) chỉ nằm trong RAM node, giữ khoảng 45 phút.
@@ -301,7 +301,7 @@ push code (talos-demo-app)
 | Hạn | Việc | Làm gì khi tới hạn |
 |---|---|---|
 | 13/01/2027 | Token `ghcr-pull` | Tạo token mới, cập nhật Sealed Secret |
-| 22/01/2027 | Hết trial Google Cloud (300 USD) | Không Upgrade thì tài nguyên GCP dừng (w3, Jenkins, GitLab, KMS mở Vault, Velero, bản offsite GCS); Upgrade thì từ đây là tiền thật. Chốt tuần 04/01, cùng hướng cho seal của Vault |
+| 22/01/2027 | Hết trial Google Cloud (300 USD) | Không Upgrade thì tài nguyên GCP dừng (w3, Jenkins, GitLab, Velero, bản offsite GCS; Vault không còn phụ thuộc từ 28/12); Upgrade thì từ đây là tiền thật. Chốt tuần 04/01 |
 | 31/01/2027 | `SUSE-SU-2026:6029-1` (samba) trong image Longhorn 1.13.1 | Nâng khi có bản Longhorn vá; chưa có thì kiểm lại `/proc/*/maps` rồi xét gia hạn. libexpat1 và uv bỏ sáng 23/12 |
 | 31/01/2027 | 2 CVE `mysql:8.4.13-oraclelinux9` (certifi trong mysql-shell, Go stdlib trong gosu) ignore theo đường dẫn | Đổi tag khi có bản 8.4 mới hết CVE; không thì kiểm lại `/proc/*/maps` |
 | 04/03/2027 | Key OpenRouter của Hermes (`hermes-host2-2`, tạo 04/12, hạn mức 0 USD) hết hạn | Tạo key mới bằng `set-openrouter-key.sh`, restart gateway; Gemini là dự phòng |

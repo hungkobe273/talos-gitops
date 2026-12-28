@@ -12,7 +12,8 @@ Tài liệu này trả lời: mất thứ gì thì lấy lại từ đâu, theo 
 | Bundle offsite (GPG) | Xem bảng 1.1 | host2 `~/talos-kvm/offsite/` (3 bản), Backblaze B2 `talos-kvm-offsite-vtc`, GCS `talos-kvm-offsite-gcs-vtc` (30 ngày), laptop Hưng `talos-backups\bundles\` (14 bản) | Mỗi ngày làm việc 16:45 và mỗi lần tắt cụm sớm |
 | Velero | Object Kubernetes (không có dữ liệu volume từ 10/11) | GCS `talos-kvm-velero-vtc` | `velero-daily` 02:30 T2–T6, 30 ngày |
 | Supabase | DB Keycloak (dịch vụ ngoài, không mất theo host2) | Supabase | pg_dump hằng ngày nằm trong bundle |
-| GCP KMS | Khoá auto-unseal của Vault | GCP | Không được xoá: mất khoá thì Vault và mọi snapshot Vault **không mở được nữa**. Recovery keys không thay được khoá KMS (chỉ dùng để tạo root token, rekey, chuyển seal khi khoá KMS còn sống). Khoá nằm trong project trial, hạn 22/01/2027 |
+| Khoá Vault (Shamir, từ 28/12/2026) | 3 khoá, cần 2 để mở; là `recovery_keys_b64` trong `vault-init.json` (tên trường giữ từ thời KMS) | host2 `~/talos-kvm/vault-init.json` (600), mọi bundle offsite, bản Hưng cất riêng | Mất cả ba nơi thì Vault và snapshot **không mở được nữa** |
+| GCP KMS | Khoá seal cũ của Vault | GCP | Chưa xoá: cần để mở snapshot chụp **trước 28/12/2026 09:15** và để lùi về seal KMS. Khoá nằm trong project trial, hạn 22/01/2027; sau đó các snapshot cũ coi như bỏ |
 
 ### 1.1 Bundle chứa gì (theo `host2/bin/talos-offsite-bundle.sh`)
 
@@ -135,13 +136,17 @@ Khi host2 mới chạy ổn, chuyển dữ liệu từ cụm tạm GCP về (Vau
 
 ### 7.1 Vault
 
-Cần: snapshot `vault-*.snap`, khoá GCP KMS còn nguyên, `vault-init.json` (recovery keys, root token).
+Cần: snapshot `vault-*.snap` chụp từ 28/12/2026 09:15 trở đi (bản đầu: `vault-2026-12-28-094044.snap`), `vault-init.json` (khoá Shamir ở `recovery_keys_b64`, root token). Không cần GCP hay Internet.
 
-1. Vault mới trống: `vault operator init -recovery-shares=1 -recovery-threshold=1 -format=json`, lưu kết quả vào file 600.
-2. `vault operator raft snapshot restore -force <file.snap>` bằng root token mới. Vault tự unseal bằng KMS.
-3. Từ đây dùng root token và recovery keys cũ. Kiểm `kv/`, ClusterSecretStore `vault` Valid, `demo-app-env` đồng bộ.
+1. Vault mới trống, cấu hình không có khối `seal`: `vault operator init -key-shares=1 -key-threshold=1 -format=json`, ghi thẳng vào file 600, rồi mở bằng khoá tạm đó. Trên host2 thì tạm dừng tự mở khoá trước: `touch ~/talos-kvm/.vault-unseal-off`.
+2. `vault operator raft snapshot restore -force <file.snap>` bằng root token tạm.
+3. **Khởi động lại Vault** (xoá pod `vault-0`). Không khởi động lại thì Vault vẫn đòi khoá tạm và báo `invalid key size`.
+4. Mở bằng 2 trong 3 khoá cũ: trên host2 `rm ~/talos-kvm/.vault-unseal-off`, `vault-unseal.service` tự mở (hoặc `~/bin/vault-unseal.sh once`). Từ đây dùng root token cũ, xoá file khoá tạm.
+5. Kiểm `kv/`, ClusterSecretStore `vault` Valid, `demo-app-env` đồng bộ.
 
-Mẫu lệnh đầy đủ: `TTS_QTDV/design/vault-drill-longhorn/drill.sh` (diễn tập 10/11, 59 giây).
+Snapshot chụp trước 28/12/2026 09:15 cần cấu hình có khối `seal "gcpckms"` (lấy lại từ Git, trước commit 18ae742) và khoá KMS còn sống; init bằng `-recovery-shares=1 -recovery-threshold=1`, Vault tự mở sau khi restore.
+
+Diễn tập với backup thật: `bash ~/talos-gitops/platform/vault/restore-drill.sh` trên host2 (Vault tạm, tự dọn; viết 28/12, chưa chạy). Mẫu lệnh khác: bước 5 của `platform/vault/seal-migration-drill.sh` (nạp snapshot vào Vault Shamir trống, đạt 25/12 trên bản sao). Diễn tập kiểu KMS: `TTS_QTDV/design/vault-drill-longhorn/drill.sh` (10/11, 59 giây).
 
 ### 7.2 Keycloak
 

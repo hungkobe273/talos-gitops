@@ -318,7 +318,7 @@ if target and mode == "pre":
     if down:
         notes.append("down while %s reboots (all replicas there): %s" % (tname, ", ".join(down[:12]) + (" ..." if len(down) > 12 else "")))
     if any(p["metadata"]["namespace"] == "vault" and p["spec"].get("nodeName") == tname for p in pods):
-        notes.append("vault-0 is on %s: it restarts and auto-unseals via GCP KMS (needs Internet); "
+        notes.append("vault-0 is on %s: it restarts and is unsealed by vault-unseal.service on host2; "
                      "StatefulSet uses OnDelete" % tname)
 
 if mode == "post":
