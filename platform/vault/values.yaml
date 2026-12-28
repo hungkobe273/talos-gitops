@@ -92,6 +92,7 @@ server:
         }
 
         seal "gcpckms" {
+          disabled    = "true"
           credentials = "/vault/userconfig/vault-kms/credentials.json"
           project     = "project-df6719af-b37c-4a54-b3b"
           region      = "asia-southeast1"
