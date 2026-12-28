@@ -1,12 +1,12 @@
 # Đề xuất: Google Cloud sau trial và cách mở khoá Vault
 
-Soạn 25/12/2026. Trạng thái: **đề xuất**. Chưa đổi gì ở GCP. **Phần Vault đã làm xong 28/12/2026** (mục 3). Phần GCP chốt trong tuần 04/01/2027.
+Soạn 25/12/2026. Trạng thái: **đề xuất**. Chưa đổi gì ở GCP. **Phần Vault đã làm xong 28/12/2026** (mục 3). Phần GCP chốt trong tuần 04/01/2027; số đo RAM và đĩa cập nhật 28/12 (mục 5).
 
 ## 1. Kết luận
 
 Đây là hai quyết định riêng, nên tách ra:
 
-1. **Vault: chuyển từ khoá GCP KMS sang Shamir, host2 tự mở khoá. Làm trước 15/01, dù giữ hay rời GCP.** Sau khi chuyển, Vault không còn phụ thuộc GCP hay Internet để mở khoá. Nếu trial hết mà chưa chuyển thì có thể mất Vault hẳn, kể cả bản backup.
+1. **Vault: đã chuyển từ khoá GCP KMS sang Shamir 28/12, host2 tự mở khoá.** Vault không còn phụ thuộc GCP hay Internet để mở khoá; còn chờ kiểm bật lạnh sáng 29/12.
 2. **GCP: mặc định là rời, không Upgrade**, đúng như kế hoạch w3 ban đầu. Muốn giữ thì nên giữ bản cắt bớt (hướng B, khoảng 42 USD/tháng), và cần chủ thẻ thanh toán đồng ý.
 
 Khó nhất khi rời là RAM: mất w3 thì hai worker còn lại không đủ chỗ nếu giữ nguyên mọi thứ (mục 5).
@@ -121,6 +121,24 @@ Dư 80 MiB là quá sát: không đủ cho Job image-scan hay bản preview củ
 
 Prometheus và SQL Server lưu dữ liệu trên đĩa của w3 (local-path). Rời GCP là mất lịch sử metric; SQL Server phải dump trước nếu muốn giữ. Cả hai còn bị ghim cứng vào w3 (`requiredDuringScheduling`), nên phải bỏ ràng buộc và tạo PVC mới ở w1 hoặc w2 trước khi tắt w3; không làm thì hai pod đứng Pending.
 
+**Đo lại 28/12 15:31 và xếp thử từng pod của w3 vào w1, w2** (theo request RAM và CPU, chưa tính affinity, PV ghim node; đây là phép tính, chưa phải lần tắt w3 thật):
+
+| Trường hợp | Dư (MiB) | Pod không có chỗ |
+|---|---|---|
+| Giữ hết, RAM như hiện tại | -1.623 | 18 |
+| Bỏ `mssql` | -599 | 9 |
+| Bỏ `mssql`, `mysql`, `redis` | 177 | 0, nhưng mỗi worker chỉ còn 76–100 |
+| Bỏ thêm Velero | 305 | 0, mỗi worker còn 140–164 |
+| Giữ hết, mỗi worker thêm 2 GiB | 2.473 | 0, mỗi worker còn khoảng 1.200 |
+| Giữ hết, mỗi worker thêm 4 GiB | 6.569 | 0, mỗi worker còn khoảng 3.300 |
+
+- Không thêm RAM thì chỉ vừa khi bỏ cả ba database lab, và không còn chỗ cho Job image-scan (Trivy dùng tới khoảng 480 MiB) hay một worker chết.
+- Hạ request không giúp nhiều: đỉnh 7 ngày của Argo CD controller là 703 trên request 768, Prometheus 634 trên 600, SQL Server 908 trên 1.024. Các request này đang sát thực tế.
+- host2 còn 3,7 GB khả dụng lúc đo, nhưng số này dao động (25/12 là 1,6 GB), nên không nâng RAM cho VM khi chưa lắp thêm thanh.
+- **Thêm một thanh 16 GB là phương án sạch**: đủ để mỗi worker thêm 4 GiB và host2 vẫn dư. Mất một worker thì vẫn có thể có pod Pending.
+
+Đĩa, trung bình 6 giờ: w3 ghi 377 KB/s nhưng chỉ 2,3 lần ghi mỗi giây; ba VM trên host2 cộng lại khoảng 65 lần ghi mỗi giây. Vậy lúc chạy bình thường phần dồn về không nhiều. Rủi ro nằm ở **lúc bật lạnh**: Prometheus, Keycloak và Argo CD controller sẽ cùng đọc và kéo image trên một HDD, giống sự cố sáng 28/12. Phải đo bật lạnh trong ngày thử tắt w3.
+
 RAM không phải giới hạn duy nhất: Prometheus dồn về là ghi thêm lên ổ HDD duy nhất của host2, vốn đã là điểm nghẽn. Phải đo I/O trong ngày thử tắt w3. Lắp thêm RAM xong còn phải tăng RAM cho VM w1 và w2.
 
 ## 6. Lịch đề xuất
@@ -129,26 +147,24 @@ RAM không phải giới hạn duy nhất: Prometheus dồn về là ghi thêm l
 |---|---|---|
 | 25/12 | Viết và cài script tự mở khoá; thử chuyển seal ở namespace tạm, từ snapshot thật | **Xong** |
 | 04–06/01 | Chốt hướng GCP; hỏi chủ thẻ nếu muốn giữ; mua RAM cho host2 nếu rời | Có quyết định ghi vào nhật ký |
-| 07–08/01 | **Chuyển seal thật**, snapshot mới, bật lạnh kiểm lại | `Seal Type shamir`, tự mở sau bật lạnh |
+| 28/12 | **Chuyển seal thật**, snapshot mới | **Xong**; kiểm bật lạnh sáng 29/12 |
 | 11–13/01 | Đổi token `ghcr-pull` (hạn 13/01). Hướng D: Velero sang B2, ký image bằng GitHub Actions | Một bản demo-app deploy được không cần Jenkins |
 | 14–15/01 | Hướng D: chuyển Prometheus và SQL Server khỏi w3, rồi tắt w3 thử trọn một ngày | Mọi app Healthy, không pod nào Pending |
 | 18–21/01 | Gỡ drop-in backup GCS trên host2; dump và tải về những gì còn trên GCP | Không còn gì phụ thuộc GCP |
 | 22/01 | Hết trial | – |
 | 25/01 | Bật lạnh đầu tiên không có GCP | Cụm lên bình thường |
 
-**Ngày chặn: 15/01.** Tới lúc đó chưa chuyển xong seal thì dừng mọi việc khác để làm, hoặc Upgrade để giữ khoá KMS.
+**Ngày chặn: 15/01** cho hướng D: tới lúc đó chưa có RAM thêm thì bỏ ba database lab (dump trước), hoặc chọn B tạm một tháng.
 
 ## 7. Khi nào đổi ý
 
 - **Chọn B** nếu còn cần trình diễn pipeline Jenkins đầy đủ hoặc w3 sau 22/01, và có người trả khoảng 42 USD/tháng.
 - **Chọn B tạm một tháng** nếu tới 15/01 chưa thêm được RAM mà vẫn muốn giữ database lab.
-- **Giữ KMS** nếu thử ở namespace tạm mà chuyển seal không đạt.
 
 ## 8. Cần quyết
 
-1. Có cho chuyển seal Vault sang Shamir không (không phụ thuộc câu 2)?
-2. Rời GCP (D) hay giữ bản cắt bớt (B)? Nếu B, ai trả tiền?
-3. Nếu rời: thêm RAM cho host2, hay bỏ database lab?
+1. Rời GCP (D) hay giữ bản cắt bớt (B)? Nếu B, ai trả tiền?
+2. Nếu rời: thêm RAM cho host2, hay bỏ database lab?
 
 ## Nguồn
 
