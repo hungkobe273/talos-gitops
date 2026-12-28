@@ -4,6 +4,14 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 28/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| `platform/vault/seal-migrate.sh` (mới): các bước chuyển seal Vault thật (`check`, `migrate`, `finish`, `rollback`), kiểm backup, seal và cấu hình đã đồng bộ trước khi xoá pod, so `kv/` trước và sau. Mới kiểm cú pháp, **chưa chạy**; Vault vẫn seal GCP KMS | Chuẩn bị cho [de-xuat-gcp-vault.md](de-xuat-gcp-vault.md) mục 3 | (commit này) |
+| Khởi động lạnh 28/12 đạt, chậm hơn 25/12: host2 boot 08:46, captive portal chặn, Hưng đăng nhập khoảng 08:49; 08:57 `talos-cluster-resume` trả Grafana và Vault; 3 volume Longhorn `healthy`; 09:01:36 Vault Ready (KMS tự mở); store ESO Valid 09:04, đủ 4 ExternalSecret 09:06; Grafana Ready 09:06:02, xem ẩn danh đủ 29/29. 09:06:57 cả 4 node Ready, không pod nào chưa Ready, mọi app Synced/Healthy. MySQL: mysql-0 `primary`, mysql-1 nhân bản Yes/Yes, trễ 0; Sentinel ckquorum OK 3; mssql-0 Ready trên w3. **Khoảng 09:04:40 API chậm khi HDD bận** (PSI io full khoảng 43 %): controller-manager restart 1 lần, scheduler 2 lần, lượt watchdog 09:03 quá hạn 150 giây (lần đầu từ 20/12). Lượt 09:06 chạy hết, chỉ `psi_io` vượt ngưỡng. Không đổi cấu hình | Kiểm bật lạnh | – |
+| Ghi bù lượt tự tắt 25/12 (đối chiếu journal): backup 16:45 đạt, 16:50:52 tắt cp1, 16:52:28 cụm tắt xong, rc=0. Script **không** hẹn tắt host2 vì có `~/talos-kvm/.keep-host2` tạo 13:33 cùng ngày. host2 tắt 16:55:55 do lệnh tay `sudo shutdown -h +1` lúc 16:54:55. File đó chỉ có hiệu lực trong ngày tạo (script trên host2 khớp repo), nên không chặn lượt hôm nay: 16:50 ngày 28/12 là lần đầu nhánh tự tắt host2 (+10 phút) chạy thật | Kiểm sau lượt tự tắt | – |
+
 ## 25/12/2026
 
 | Thay đổi | Lý do | Commit |
