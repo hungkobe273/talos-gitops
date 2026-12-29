@@ -4,6 +4,12 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 29/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| **Đăng nhập captive portal cho host2 từ laptop: đạt, lần thử đầu.** host2 boot 08:33:20, precheck báo `PORTAL` 08:34:00. Hưng mở `ssh -N -D 1080 kvm-host2`, rồi mở Chrome với hồ sơ tạm và `--proxy-server=socks5://127.0.0.1:1080`, đăng nhập trong cửa sổ đó. 08:36:29 precheck chuyển `OK` và tự khởi động lại ba tunnel; `generate_204` trả 204 cả ba lần, GitHub trả 200. Không có trình duyệt nào chạy trên host2. **Chưa thử** bật host2 khi rút màn hình và bàn phím, nên chưa cất màn hình được | Muốn cất màn hình của host2 | (commit này) |
+
 ## 28/12/2026
 
 | Thay đổi | Lý do | Commit |
