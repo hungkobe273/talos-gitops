@@ -6,7 +6,7 @@ Soạn 25/12/2026. Trạng thái: **đề xuất**. Chưa đổi gì ở GCP. **
 
 Đây là hai quyết định riêng, nên tách ra:
 
-1. **Vault: đã chuyển từ khoá GCP KMS sang Shamir 28/12, host2 tự mở khoá.** Vault không còn phụ thuộc GCP hay Internet để mở khoá; còn chờ kiểm bật lạnh sáng 29/12.
+1. **Vault: đã chuyển từ khoá GCP KMS sang Shamir 28/12, host2 tự mở khoá.** Vault không còn phụ thuộc GCP hay Internet để mở khoá; bật lạnh 29/12 đã tự mở khoá đạt.
 2. **GCP: mặc định là rời, không Upgrade**, đúng như kế hoạch w3 ban đầu. Muốn giữ thì nên giữ bản cắt bớt (hướng B, khoảng 42 USD/tháng), và cần chủ thẻ thanh toán đồng ý.
 
 Khó nhất khi rời là RAM: mất w3 thì hai worker còn lại không đủ chỗ nếu giữ nguyên mọi thứ (mục 5).
@@ -39,7 +39,7 @@ Trial hết khi tiêu hết 300 USD hoặc sau 90 ngày [1]. Ngày giờ chính 
 
 Về bảo mật, đề xuất này gần như không đổi mức hiện tại: `vault-init.json` vốn đã nằm trên host2 (quyền 600) và trong gói backup mã hoá GPG. Điểm khác là sau khi chuyển, chính file đó mở được khoá, nên ai có quyền trên host2 là mở được Vault. Với production nên dùng KMS hoặc HSM.
 
-**Đã chuyển Vault thật 28/12/2026** bằng `platform/vault/seal-migrate.sh`: 09:14:32 xoá pod, 09:15:08 Vault mở với seal Shamir (36 giây); 09:25:15 bỏ khối KMS và xoá pod lần nữa, `vault-unseal.service` tự mở, Ready 09:25:53 (38 giây). `kv/` không đổi. Snapshot đầu tiên sau khi chuyển: 09:40, đã vào gói offsite B2 và GCS. Nạp thử snapshot đó vào Vault trống, không KMS: PASS 09:50 (`restore-drill.sh`). Còn lại: bước 7 (bật lạnh, sáng 29/12). Khoá KMS, service account và SealedSecret `vault-kms` còn giữ.
+**Đã chuyển Vault thật 28/12/2026** bằng `platform/vault/seal-migrate.sh`: 09:14:32 xoá pod, 09:15:08 Vault mở với seal Shamir (36 giây); 09:25:15 bỏ khối KMS và xoá pod lần nữa, `vault-unseal.service` tự mở, Ready 09:25:53 (38 giây). `kv/` không đổi. Snapshot đầu tiên sau khi chuyển: 09:40, đã vào gói offsite B2 và GCS. Nạp thử snapshot đó vào Vault trống, không KMS: PASS 09:50 (`restore-drill.sh`). Bước 7: bật lạnh 29/12 đạt, tự mở 08:44:53, không nhập khoá tay. Khoá KMS, service account và SealedSecret `vault-kms` còn giữ.
 
 **Các bước chuyển** (Vault 2.2.2, 1 pod, Raft; recovery keys 3 phần, cần 2)
 
@@ -66,7 +66,7 @@ Trong lúc chuyển, Vault ngừng vài phút. Secret đã đồng bộ vào Kub
 - Đã chạy 25/12 trên laptop bằng Docker (Vault 2.2.2, seal cũ là transit thay cho GCP KMS): đạt. Ngưỡng 2 trên 3 giữ nguyên; snapshot chụp sau khi chuyển mở được mà không cần seal cũ; snapshot chụp trước khi chuyển thì không mở được.
 - Nạp snapshot vào một Vault Shamir trống xong phải **khởi động lại Vault** rồi mới mở bằng khoá cũ. Không khởi động lại thì Vault vẫn đòi khoá tạm và báo `invalid key size`.
 - **Đã chạy trên cụm 25/12 12:18, PASS**, với khoá KMS và snapshot thật: 92 giây tới PASS, riêng đoạn chuyển mất 7 giây; `kv/` khớp Vault thật sau mọi bước; snapshot cũ không mở được khi không có KMS. Namespace tạm đã xoá, Vault thật không restart.
-- Script tự mở khoá: `host2/bin/vault-unseal.sh`, chạy bằng `vault-unseal.service`, cài bằng `host2/bin/install-vault-unseal.sh`. Chỉ mở khi seal là Shamir và Vault đang khoá; seal còn là KMS hoặc đang giữa lúc chuyển thì không làm gì, nên cài trước ngày chuyển được. Đã thử trên laptop bằng Docker; **đã cài trên host2 25/12 12:26**, hiện chưa làm gì vì seal còn là KMS. Tạm dừng: `touch ~/talos-kvm/.vault-unseal-off`.
+- Script tự mở khoá: `host2/bin/vault-unseal.sh`, chạy bằng `vault-unseal.service`, cài bằng `host2/bin/install-vault-unseal.sh`. Chỉ mở khi seal là Shamir và Vault đang khoá; seal còn là KMS hoặc đang giữa lúc chuyển thì không làm gì, nên cài trước ngày chuyển được. Đã thử trên laptop bằng Docker; **đã cài trên host2 25/12 12:26**, đang tự mở khoá từ 28/12. Tạm dừng: `touch ~/talos-kvm/.vault-unseal-off`.
 
 ```bash
 ssh kvm-host2 'date +%T; cd ~/talos-gitops && git pull -q --rebase && bash platform/vault/seal-migration-drill.sh; date +%T'
@@ -147,7 +147,7 @@ RAM không phải giới hạn duy nhất: Prometheus dồn về là ghi thêm l
 |---|---|---|
 | 25/12 | Viết và cài script tự mở khoá; thử chuyển seal ở namespace tạm, từ snapshot thật | **Xong** |
 | 04–06/01 | Chốt hướng GCP; hỏi chủ thẻ nếu muốn giữ; mua RAM cho host2 nếu rời | Có quyết định ghi vào nhật ký |
-| 28/12 | **Chuyển seal thật**, snapshot mới | **Xong**; kiểm bật lạnh sáng 29/12 |
+| 28/12 | **Chuyển seal thật**, snapshot mới | **Xong**; bật lạnh 29/12 đạt |
 | 11–13/01 | Đổi token `ghcr-pull` (hạn 13/01). Hướng D: Velero sang B2, ký image bằng GitHub Actions | Một bản demo-app deploy được không cần Jenkins |
 | 14–15/01 | Hướng D: chuyển Prometheus và SQL Server khỏi w3, rồi tắt w3 thử trọn một ngày | Mọi app Healthy, không pod nào Pending |
 | 18–21/01 | Gỡ drop-in backup GCS trên host2; dump và tải về những gì còn trên GCP | Không còn gì phụ thuộc GCP |
