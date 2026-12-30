@@ -4,6 +4,15 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 30/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| [ke-hoach-talos-1.15.md](ke-hoach-talos-1.15.md) (mới, chỉ là kế hoạch): **chưa lên v1.15.0**, vì có lỗi đang mở với đúng tổ hợp Talos 1.15.0, iscsi-tools v0.2.0, Longhorn 1.13.1 ([talos#15431](https://github.com/siderolabs/talos/issues/15431)): `ext-iscsid` treo sau khi khởi động lại cả cụm, mà cụm này bật lạnh mỗi sáng. Đề xuất nâng v1.14.9 ngày 06/01, còn 1.15 chờ đủ bốn điều kiện | Chuẩn bị nâng Talos | (commit này) |
+| `host2/bin/talos-prepull.py` (mới): so image pod đang dùng với image có trên w1, w2, bỏ qua pod không thể chạy trên node đó; mặc định chỉ xem, `--yes` mới kéo, từng image một và chờ PSI io dưới 15 %. Chạy thử chế độ xem 09:12: w1 thiếu `mysqld-exporter`; w2 thiếu 4 image CSI của Longhorn, `longhorn-ui`, `coredns`, `metrics-server` (khoảng 290 MB). `victoria-logs` ghim w2 nên w1 không cần. **Chưa kéo** | API nghẽn lúc bật lạnh 28/12 và 29/12 | (commit này) |
+| **Kiểm bật lạnh 30/12, phần trên host2: đạt** (chỉ đọc). host2 boot 09:00:09. Vault tự mở 09:11:50, store ESO Valid, 4/4 ExternalSecret; 3 volume Longhorn `healthy`; Grafana Ready 09:14:30 trên w1. Tới 09:15 API không nghẽn: controller-manager 0 restart, scheduler 1 lần ngay lúc boot (09:03); PSI io some avg60 từ 36 % (09:11) xuống 14 % (09:15). **Chưa kiểm được:** w3 NotReady, app `Unknown` và Prometheus Pending vì host2 còn ở captive portal | Kiểm sáng | – |
+| Lượt tự tắt 29/12 đạt (đối chiếu journal): backup 16:45 ok, cụm tắt xong 16:52:43 với rc=0, host2 tắt 17:02:48, đúng hẹn +10 phút. Đây là lần thứ hai liên tiếp host2 tự tắt | Kiểm sau lượt tự tắt | – |
+
 ## 29/12/2026
 
 | Thay đổi | Lý do | Commit |
