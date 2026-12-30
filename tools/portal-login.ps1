@@ -5,6 +5,8 @@
 # Portal nhan may theo dia chi mang, nen trang dang nhap phai di ra tu host2: ssh mo mot cong SOCKS,
 # Coc Coc (ho so rieng) di qua cong do. Script KHONG biet va KHONG luu tai khoan portal: nguoi dung tu nhap,
 # hoac de Coc Coc cua ho so rieng nay tu dien neu da bam luu.
+# Link trang dang nhap nam trong file ~/.portal-url tren laptop (repo public nen khong ghi o day).
+# Khong co file do thi mo $Url va de portal tu chuyen huong.
 param(
   [string]$HostName = 'kvm-host2',
   [int]$BootWaitSec = 300,
@@ -14,6 +16,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $Url = 'http://connectivitycheck.gstatic.com/generate_204'
 $ProfileDir = Join-Path $HOME '.portal-coccoc'
+$LoginUrl = $Url
+$UrlFile = Join-Path $HOME '.portal-url'
+if (Test-Path $UrlFile) {
+  $line = "$(Get-Content $UrlFile -TotalCount 1)".Trim()
+  if ($line -match '^https?://[^\s"]+$') { $LoginUrl = $line }
+  else { Write-Host "CANH BAO: $UrlFile khong chua link hop le, dung link mac dinh" }
+}
 $SshOpts = @('-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5')
 
 function Say($m) { Write-Host "$(Get-Date -Format HH:mm:ss) $m" }
@@ -65,7 +74,7 @@ try {
 
   # 3. Coc Coc ho so rieng, moi truy cap di qua host2
   $browser = Start-Process $CocCoc -PassThru -ArgumentList `
-    "--proxy-server=socks5://127.0.0.1:$port --user-data-dir=`"$ProfileDir`" --no-first-run --no-default-browser-check --new-window $Url"
+    "--proxy-server=socks5://127.0.0.1:$port --user-data-dir=`"$ProfileDir`" --no-first-run --no-default-browser-check --new-window `"$LoginUrl`""
   if ($Test) { Say 'Thu: da mo Coc Coc qua host2, tu dong sau vai giay'; Start-Sleep -Seconds 6 }
   else { Say 'Dang nhap portal trong cua so Coc Coc vua mo. Script tu dong cua so khi host2 co Internet.' }
 
