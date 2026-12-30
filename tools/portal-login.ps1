@@ -1,10 +1,10 @@
 # portal-login.ps1 - dang nhap captive portal cho host2 tu laptop, khong can man hinh cua host2.
 # Chay tren laptop (cung mang voi host2):  powershell -ExecutionPolicy Bypass -File tools\portal-login.ps1
-#   -Test   : host2 da co Internet van mo duong va Chrome mot lan de thu, roi tu dong lai.
+#   -Test   : host2 da co Internet van mo duong va Coc Coc mot lan de thu, roi tu dong lai.
 #
 # Portal nhan may theo dia chi mang, nen trang dang nhap phai di ra tu host2: ssh mo mot cong SOCKS,
-# Chrome (ho so rieng) di qua cong do. Script KHONG biet va KHONG luu tai khoan portal: nguoi dung tu nhap,
-# hoac de Chrome cua ho so rieng nay tu dien neu da bam luu.
+# Coc Coc (ho so rieng) di qua cong do. Script KHONG biet va KHONG luu tai khoan portal: nguoi dung tu nhap,
+# hoac de Coc Coc cua ho so rieng nay tu dien neu da bam luu.
 param(
   [string]$HostName = 'kvm-host2',
   [int]$BootWaitSec = 300,
@@ -13,7 +13,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Url = 'http://connectivitycheck.gstatic.com/generate_204'
-$ProfileDir = Join-Path $HOME '.portal-chrome'
+$ProfileDir = Join-Path $HOME '.portal-coccoc'
 $SshOpts = @('-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5')
 
 function Say($m) { Write-Host "$(Get-Date -Format HH:mm:ss) $m" }
@@ -36,10 +36,10 @@ function Test-Port($p) {
   try { $c.Connect('127.0.0.1', $p); return $true } catch { return $false } finally { $c.Close() }
 }
 
-$Chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
-            "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
-            "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $Chrome) { Say 'LOI: khong thay Chrome tren laptop'; exit 1 }
+$CocCoc = @("$env:ProgramFiles\CocCoc\Browser\Application\browser.exe",
+            "${env:ProgramFiles(x86)}\CocCoc\Browser\Application\browser.exe",
+            "$env:LOCALAPPDATA\CocCoc\Browser\Application\browser.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $CocCoc) { Say 'LOI: khong thay Coc Coc tren laptop'; exit 1 }
 
 # 1. Cho host2 boot xong
 $end = (Get-Date).AddSeconds($BootWaitSec); $told = $false
@@ -63,11 +63,11 @@ try {
     Start-Sleep -Milliseconds 300
   }
 
-  # 3. Chrome ho so rieng, moi truy cap di qua host2
-  $browser = Start-Process $Chrome -PassThru -ArgumentList `
+  # 3. Coc Coc ho so rieng, moi truy cap di qua host2
+  $browser = Start-Process $CocCoc -PassThru -ArgumentList `
     "--proxy-server=socks5://127.0.0.1:$port --user-data-dir=`"$ProfileDir`" --no-first-run --no-default-browser-check --new-window $Url"
-  if ($Test) { Say 'Thu: da mo Chrome qua host2, tu dong sau vai giay'; Start-Sleep -Seconds 6 }
-  else { Say 'Dang nhap portal trong cua so Chrome vua mo. Script tu dong cua so khi host2 co Internet.' }
+  if ($Test) { Say 'Thu: da mo Coc Coc qua host2, tu dong sau vai giay'; Start-Sleep -Seconds 6 }
+  else { Say 'Dang nhap portal trong cua so Coc Coc vua mo. Script tu dong cua so khi host2 co Internet.' }
 
   # 4. Cho host2 co Internet
   $end = (Get-Date).AddSeconds($LoginWaitSec)
@@ -83,7 +83,7 @@ finally {
   # Chi dong dung hai tien trinh do script nay mo
   if ($browser -and -not $browser.HasExited) {
     [void]$browser.CloseMainWindow()
-    if (-not $browser.WaitForExit(5000)) { Say 'Chrome chua tu dong, dong tay cua so do giup' }
+    if (-not $browser.WaitForExit(5000)) { Say 'Coc Coc chua tu dong, dong tay cua so do giup' }
   }
   if ($tunnel -and -not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force }
 }
