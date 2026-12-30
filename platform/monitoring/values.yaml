@@ -198,6 +198,19 @@ grafana:
     tag: 13.2.9-distroless
   # 06/11: no priorityClassName (priority 0). Grafana is no longer pinned to w2 (PV on Longhorn below), so it is a
   # low-tier pod that waits when a worker is lost (TTS_QTDV/design/ram-khi-mat-mot-worker.md); was talos-pinned.
+  # 30/12: keep Grafana off w1 (4 GiB RAM). On 29/12 and 30/12 it started there, w1 ran short of page cache and re-read
+  # its files from the shared HDD until etcd stalled; on 30/12 the iSCSI disk of this pod dropped too. The other workers
+  # stay allowed (w3 has a taint), so in practice it runs on w2 and stays Pending when w2 is full or down.
+  # Remove this once w1 has more RAM.
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: NotIn
+                values:
+                  - talos-hdl-7jo
   # Datasource for central logs (platform/victoria-logs/manifests/grafana-datasource.yaml, 30/10).
   # Downloaded from grafana.com at pod start; without Internet Grafana starts without it.
   plugins:
