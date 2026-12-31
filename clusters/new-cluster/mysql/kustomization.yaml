@@ -1,11 +1,11 @@
 # MySQL on the new cluster. Needs two schedulable nodes (required anti-affinity).
-# Label db-role=primary is put back by a service on host2 today; without a replacement in the cluster,
-# Service mysql-primary has no endpoint after the primary pod is recreated.
+# mysql-labeler puts label db-role=primary back after the primary pod is recreated (on talos-kvm host2 does it).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../settings
   - ../../../platform/mysql
+  - ../../../platform/mysql-labeler
 replacements:
   - source: {kind: ConfigMap, name: cluster-settings, fieldPath: data.storageClass}
     targets:

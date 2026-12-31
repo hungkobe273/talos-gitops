@@ -21,5 +21,5 @@ Phần chung là chính các thư mục cụm `talos-kvm` đang dùng (`apps/dem
 
 - CRD: Argo Rollouts, External Secrets, Prometheus Operator. Prometheus phải chọn ServiceMonitor của mình (MySQL đang dùng nhãn `release: kps`).
 - Node nhận pod thường: MySQL 2, Redis 3 (ba sentinel ở ba node). Chỉ có 2 worker thì xem chú thích trong `redis/kustomization.yaml`.
-- MySQL: nhãn `db-role=primary` hiện do dịch vụ trên host2 gắn lại, và nhân bản phải dựng tay một lần.
+- MySQL: nhân bản và user `exporter` phải dựng tay một lần (`replicate.sh`, `exporter-user.sh`). Nhãn `db-role=primary` do `mysql-labeler` tự gắn lại, dùng user `exporter`.
 - demo-app: job ZAP kéo image khoảng 1,15 GB từ GHCR.

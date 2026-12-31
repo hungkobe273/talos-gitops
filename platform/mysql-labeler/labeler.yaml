@@ -1,0 +1,91 @@
+# Token can list pods in this namespace and patch mysql-0, mysql-1 only: no exec, no Secrets.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mysql-labeler
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mysql-labeler
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [pods]
+    resourceNames: [mysql-0, mysql-1]
+    verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mysql-labeler
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mysql-labeler
+subjects:
+  - kind: ServiceAccount
+    name: mysql-labeler
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql-labeler
+  labels:
+    app: mysql-labeler
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mysql-labeler
+  template:
+    metadata:
+      labels:
+        app: mysql-labeler
+    spec:
+      serviceAccountName: mysql-labeler
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: labeler
+          # Same image as MySQL (has bash, curl, mysql): already on the nodes, nothing new to scan. Bump both together.
+          image: docker.io/library/mysql:8.4.13-oraclelinux9
+          command: [bash, /app/labeler.sh]
+          env:
+            - {name: MYSQL_USER, value: exporter}     # PROCESS, REPLICATION CLIENT only (exporter-user.sh)
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef: {name: mysql-secrets, key: exporter}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          livenessProbe:
+            exec:
+              command: [bash, -c, '(( $(date +%s) - $(stat -c %Y /tmp/alive) < 180 ))']
+            initialDelaySeconds: 60
+            periodSeconds: 60
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: script, mountPath: /app, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: script
+          configMap: {name: mysql-labeler}
+        - name: tmp
+          emptyDir: {sizeLimit: 1Mi}

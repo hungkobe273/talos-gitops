@@ -1,0 +1,10 @@
+# In-cluster replacement for talos-watchdog-mysql.service (host2). Used by clusters/new-cluster/mysql only;
+# not an Application on talos-kvm, where host2 still does this job. Running both is harmless (same rule).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mysql
+resources:
+  - labeler.yaml
+configMapGenerator:
+  - name: mysql-labeler
+    files: [labeler.sh]

@@ -35,7 +35,7 @@ Cột **Phụ thuộc** chỉ ghi thứ phải sửa khi chuyển. "Ưu tiên w3
 | App | Dữ liệu | Phụ thuộc | Việc phải làm |
 |---|---|---|---|
 | demo-app | Không | `demo.talos.internal`, `demo-preview`; SealedSecret `ghcr-pull`; ExternalSecret từ Vault; CRD của Argo Rollouts, External Secrets, Prometheus; job ZAP ưu tiên w3; chữ ký Jenkins (GCP) | Đổi host, seal lại `ghcr-pull`. Rời GCP thì ký image bằng GitHub Actions, đổi khoá ở Kyverno |
-| mysql | 2 PVC 2 GiB `local-path-retain`; dump hằng ngày | ExternalSecret từ Vault; hai pod phải ở hai node; nhãn `db-role=primary` do **dịch vụ trên host2** gắn lại | Nạp từ dump theo [khoi-phuc-mysql.md](khoi-phuc-mysql.md). Cần cách gắn nhãn chạy trong cụm |
+| mysql | 2 PVC 2 GiB `local-path-retain`; dump hằng ngày | ExternalSecret từ Vault; hai pod phải ở hai node; nhãn `db-role=primary` do dịch vụ trên host2 gắn lại; cụm mới dùng `platform/mysql-labeler` | Nạp từ dump theo [khoi-phuc-mysql.md](khoi-phuc-mysql.md) |
 | redis | 2 PVC 512 MiB, 2 PVC 64 MiB | ExternalSecret từ Vault; sentinel thứ ba đặt trên control plane | Dữ liệu lab, dựng mới. Đặt lại sentinel thứ ba nếu không được chạy trên control plane |
 | mssql | 1 PVC 4 GiB trên đĩa w3 | **Ghim w3**; ExternalSecret từ Vault; request 1 GiB | Bỏ ghim, backup rồi nạp lại. Không đủ RAM thì bỏ app này trước tiên |
 | image-scan | Không | Ưu tiên w3; quét image của cả cụm nên cần quyền đọc pod mọi namespace; tải CSDL Trivy từ Internet | Cụm dùng chung thì thu về namespace của mình |
@@ -105,7 +105,7 @@ App `root` và Argo CD không nằm trong 29 app. Argo CD của cụm mới có 
 |---|---|---|
 | ~~Tách demo-app, MySQL, Redis theo cụm~~ **Xong 31/12**: [clusters/new-cluster](../clusters/new-cluster/README.md), điền một file `settings.yaml` là dùng được. Không di chuyển thư mục cũ vì Jenkins và Argo CD đang trỏ vào đó | Có quyền là chuyển được | – |
 | Ký image bằng GitHub Actions | Cần cho mọi hướng rời GCP | Vừa; đổi khoá ở Kyverno |
-| Đưa việc gắn nhãn MySQL primary vào trong cụm | MySQL hết phụ thuộc host2 | Vừa; phải diễn tập lại |
+| Diễn tập `platform/mysql-labeler` trên cụm hiện tại (đã viết và thử trên laptop 31/12) | MySQL ở cụm mới không cần host2 | Khoảng 15 phút, ghi MySQL lab gián đoạn khoảng 40 giây |
 
 ## 7. Mốc
 
