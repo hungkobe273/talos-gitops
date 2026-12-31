@@ -1,6 +1,6 @@
 # Báo cáo tổng hợp cụm talos-kvm
 
-Người thực hiện: Phạm Ngọc Hưng (cùng Phúc). Cập nhật: 25/12/2026 (bản trước: 22/12).
+Người thực hiện: Phạm Ngọc Hưng (cùng Phúc). Cập nhật: 31/12/2026 (bản trước: 25/12).
 
 Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch vụ đang chạy. Chi tiết từng thay đổi theo ngày ở [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md); sơ đồ ở [kien-truc.md](kien-truc.md); cách vào các giao diện ở [truy-cap.md](truy-cap.md).
 
@@ -9,10 +9,10 @@ Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch v�
 - **Cụm Kubernetes** chạy Talos Linux v1.14.7, Kubernetes v1.37.2:
   - on-prem: 1 control plane (cp1) và 2 worker (w1, w2), là các VM KVM trên kvm-host2;
   - cloud: worker w3 trên Google Cloud, nối vào cụm bằng KubeSpan (WireGuard).
-- **29 ứng dụng** do Argo CD quản lý từ repo này (GitOps; cộng app `root` là 30, kiểm 25/12: tất cả Synced/Healthy). 13 giao diện web dưới tên miền `*.talos.internal`, đăng nhập chung qua Keycloak.
+- **29 ứng dụng** do Argo CD quản lý từ repo này (GitOps; cộng app `root` là 30, kiểm 31/12: tất cả Synced/Healthy). 13 giao diện web dưới tên miền `*.talos.internal`, đăng nhập chung qua Keycloak.
 - **CI/CD:** Jenkins trên Google Cloud quét bảo mật, build, ký image, rồi sửa tag trong repo. Argo CD triển khai blue-green có smoke test, phân tích tỉ lệ lỗi và quét ZAP.
 - **Bảo mật:**
-  - Kyverno chỉ cho chạy image có chữ ký của Jenkins; quét image đang chạy hằng ngày: 25/12 **0 image có CVE CRITICAL** ngoài danh sách bỏ qua có hạn (mục 5);
+  - Kyverno chỉ cho chạy image có chữ ký của Jenkins; quét image đang chạy hằng ngày: 30/12 **0 image có CVE CRITICAL** ngoài danh sách bỏ qua có hạn (mục 5);
   - secret ở Vault (seal Shamir, host2 tự mở khoá) và Sealed Secrets, không có secret dạng rõ trong Git.
 - **Vận hành:**
   - bật/tắt cụm theo giờ làm bằng script có kiểm tra;
@@ -22,6 +22,41 @@ Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch v�
 - **Hạ tầng Google Cloud** quản lý bằng Terraform (`infra/gcp`), không sửa tay trên Console.
 - **Sự cố w3 (23/11–01/12) đã khắc phục:** WireGuard từ mạng lab ra Internet không ổn định; từ 01/12 KubeSpan tới w3 đi qua tunnel TLS qua jenkins-1. Chi tiết ở [bao-cao-su-co-w3.md](bao-cao-su-co-w3.md).
 - **Giới hạn lớn nhất về phần cứng:** cả cụm dùng một ổ HDD. Khởi động lạnh mất khoảng 8 phút.
+
+## Tuần 28–31/12/2026
+
+Số liệu lấy từ [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md). Thứ Sáu 01/01 là Tết Dương lịch nên báo cáo làm ngày 31/12.
+
+**Vault không còn phụ thuộc Google Cloud**
+- 28/12 chuyển seal từ GCP KMS sang Shamir: Vault ngừng 36 giây, `kv/` không đổi. host2 tự mở khoá, không cần Internet hay người nhập khoá.
+- Đã kiểm bằng khởi động lạnh 29/12, 30/12, 31/12 và bằng cách nạp snapshot mới vào một Vault trống (43 giây).
+
+**Database lab**
+- MySQL: xoá hẳn volume của pod phụ rồi dựng lại từ dump, đủ 537 dòng sau 2 phút 14 giây, pod chính không gián đoạn (28/12). Trường hợp mất cả hai pod chưa diễn tập trên cụm.
+
+**Vận hành**
+- host2 tự tắt sau khi cụm tắt: đạt cả ba tối 28, 29, 30/12, có backup trước khi tắt.
+- Đăng nhập captive portal cho host2 từ laptop, không cần màn hình của host2 (29/12). 30/12 gộp thành một script `tools/portal-login.ps1`; 31/12 chạy đạt lần đầu khi portal đang chặn thật, khoảng 23 giây. Chưa thử bật host2 khi rút màn hình.
+
+**Kế hoạch**
+- Talos: chưa lên 1.15.0 vì có lỗi đang mở với đúng tổ hợp iscsi-tools và Longhorn của cụm. Đề xuất nâng 1.14.9 ngày 06/01 ([ke-hoach-talos-1.15.md](ke-hoach-talos-1.15.md)).
+- Chuyển sang cụm Talos test mới của công ty, nghiêng về rời Google Cloud: đã xếp 29 app thành chuyển, dùng bản có sẵn, bỏ ([ke-hoach-chuyen-cum.md](ke-hoach-chuyen-cum.md)). Chờ thông tin và quyền vào cụm mới.
+
+**Lỗi gặp trong tuần**
+
+| Ngày | Lỗi | Xử lý |
+|---|---|---|
+| 28/12 | API chậm lúc bật lạnh: w1, w2 cùng kéo image Argo CD mới về HDD chung | Tự hết. Viết `talos-prepull.py` để kéo sẵn image; mới chạy chế độ xem |
+| 29/12 | API nghẽn khoảng 1 phút lúc Grafana khởi động trên w1 | Tự hồi phục |
+| 30/12 09:41 | w1 thiếu RAM cho page cache, HDD nghẽn khoảng 20 phút: controller-manager restart 6 lần, ổ của Grafana bị ngắt | Dời Keycloak, Velero sang w3, tạo lại pod Grafana. Không mất dữ liệu |
+| 30/12 11:09 | Nghẽn lại ở w2, 2 phút sau khi chuyển Grafana sang đó; Vault dừng khoảng 3 phút | Tạm tắt Grafana và Argo CD controller để cụm hồi phục. Lỗi do chính thay đổi sáng hôm đó, vì kết luận sớm khi Grafana vừa Ready |
+| 31/12 | Argo CD controller vẫn ở w2 sau bật lạnh, giống hôm trước | Dời về w3 trước khi Grafana lên: theo dõi gần 16 phút, không nghẽn, 0 restart. Ủng hộ giả thuyết w2 thiếu RAM khi chạy cả hai, mới có một lần kiểm |
+
+**Chuyển sang tuần sau**
+- Lấy thông tin và quyền vào cụm Talos mới; chốt hướng Google Cloud (04–06/01). Tới 15/01 chưa có quyền thì dump rồi bỏ ba database lab.
+- 06/01: nâng Talos 1.14.9.
+- Sửa script resume để tự đưa Argo CD controller về w3 trước khi bật Grafana, khỏi dời tay mỗi sáng.
+- 13/01/2027: đổi token `ghcr-pull`. 22/01/2027: hết trial Google Cloud.
 
 ## Tuần 21–25/12/2026
 
@@ -208,7 +243,7 @@ push code (talos-demo-app)
 
 | Hạng mục | Chi tiết | Trạng thái |
 |---|---|---|
-| Nội dung | snapshot etcd, dump DB Keycloak, snapshot Vault, khoá Sealed Secrets, CA nội bộ | Gần nhất OK 25/12 09:16 |
+| Nội dung | snapshot etcd, dump DB Keycloak, snapshot Vault, khoá Sealed Secrets, CA nội bộ | Gần nhất OK 30/12 16:45 |
 | Ngoài máy | gói mã hoá GPG lên Backblaze B2 và GCS | OK |
 | Object Kubernetes | Velero 09:30 T2–T6 lên GCS, giữ 30 ngày | Diễn tập khôi phục toàn cụm lên GCP 05/11: RTO khoảng 51–54 phút, RPO 6–7 phút |
 | Khôi phục Vault | snapshot vào Vault mới; snapshot trước 28/12 cần khoá KMS, từ 28/12 cần khoá Shamir | Diễn tập 29/10, 10/11: 59 giây |
@@ -262,6 +297,7 @@ push code (talos-demo-app)
 | 23/12 | Nâng CoreDNS 1.15.0, kube-state-metrics 2.21.0, Grafana 13.2.9. MySQL: exporter, alert, dashboard, tự gắn nhãn primary; bài M1, M2 và diễn tập khôi phục đạt. Watchdog kiểm SMART. Audit cụm: không có mục high |
 | 24/12 | Khôi phục MySQL đè lên primary: diễn tập đạt, ghi bị chặn 5 giây. Backup MySQL hỏng thì báo Telegram. Watchdog không báo nhầm khi tắt cụm có kế hoạch. Sửa lỗi Grafana mất quyền dashboard sau bật lạnh |
 | 25/12 | Nâng Argo CD 3.6.7. Bật lạnh: Grafana đủ 29/29 dashboard. host2 tự tắt sau khi cụm tắt |
+| 28–31/12 | Vault chuyển sang seal Shamir, host2 tự mở khoá. MySQL: dựng lại pod phụ từ dump. host2 tự tắt ba tối liên tiếp. Hai lần nghẽn HDD ngày 30/12 do worker thiếu RAM. Script đăng nhập portal từ laptop. Kế hoạch nâng Talos và chuyển sang cụm mới |
 
 ## 8. Sự cố đã gặp và cách xử lý
 
