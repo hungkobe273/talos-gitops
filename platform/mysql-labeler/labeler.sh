@@ -31,8 +31,13 @@ check() {
   local list a b pri
   list=$(api GET 'pods?labelSelector=app%3Dmysql,db-role%3Dprimary' -H 'Accept: application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1' 2>&1) \
     || { echo "API: $list"; return; }
-  # Only an explicitly empty list means "no label"; an unexpected answer must not lead to a label.
-  [[ $(tr -d ' \n' <<<"$list") == *'"items":[]'* ]] || return
+  # Only an explicitly empty list means "no label". The API server writes it as null for PartialObjectMetadataList
+  # (drill 31/12: only [] was accepted, so nothing was labelled). Any other answer must not lead to a label.
+  case $(tr -d ' \n' <<<"$list") in
+    *'"items":[{'*) return ;;
+    *'"items":null'*|*'"items":[]'*) ;;
+    *) echo "API: unexpected answer: ${list:0:200}"; return ;;
+  esac
   a=$(role mysql-0) || { echo "no label, mysql-0 does not answer: waiting"; return; }
   b=$(role mysql-1) || { echo "no label, mysql-1 does not answer: waiting"; return; }
   case "$a|$b" in
