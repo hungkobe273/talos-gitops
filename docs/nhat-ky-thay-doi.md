@@ -4,6 +4,12 @@ Ghi mỗi thay đổi về hạ tầng, cấu hình cụm hoặc ứng dụng: n
 
 Thay đổi nằm ngoài repo này (host2, cấu hình Talos) cũng ghi ở đây, vì repo không chứa file cấu hình Talos (có secret).
 
+## 31/12/2026
+
+| Thay đổi | Lý do | Commit |
+|---|---|---|
+| [ke-hoach-chuyen-cum.md](ke-hoach-chuyen-cum.md) (mới, chỉ là kế hoạch): xếp 29 app thành chuyển (6), dùng bản có sẵn của cụm mới (21), bỏ (2), kèm dữ liệu, phụ thuộc và mười câu cần biết về cụm mới. [de-xuat-gcp-vault.md](de-xuat-gcp-vault.md): nghiêng về rời GCP, tạm hoãn mua RAM 16 GB, chưa xoá gì trên GCP; tới 15/01 chưa có quyền vào cụm mới thì dump rồi bỏ ba database lab | Mentor báo 30/12: công ty đã dựng cụm Talos test mới | (commit này) |
+
 ## 30/12/2026
 
 | Thay đổi | Lý do | Commit |

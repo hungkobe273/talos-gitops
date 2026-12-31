@@ -12,6 +12,7 @@ Repo GitOps của cụm talos-kvm (Talos Linux, 1 control plane + 2 worker trên
 | [docs/nhat-ky-thay-doi.md](docs/nhat-ky-thay-doi.md) | Nhật ký thay đổi theo ngày, kể cả thay đổi ngoài repo |
 | [docs/ke-hoach-db-ha.md](docs/ke-hoach-db-ha.md) | Kế hoạch và kết quả thực hành HA database (MySQL, Redis, SQL Server) |
 | [docs/khoi-phuc-tham-hoa.md](docs/khoi-phuc-tham-hoa.md) | Khôi phục khi mất worker, cp1, host2 hoặc cả cụm |
+| [docs/ke-hoach-chuyen-cum.md](docs/ke-hoach-chuyen-cum.md) | Chuẩn bị chuyển sang cụm Talos mới: bảng 29 app, phụ thuộc, việc còn chờ |
 | [docs/han-credential.md](docs/han-credential.md) | Bảng hạn credential |
 | [docs/luu-tru/ke-hoach-w3-gcp.md](docs/luu-tru/ke-hoach-w3-gcp.md) | Kế hoạch worker w3 trên GCP (KubeSpan), đã duyệt 30/10 |
 

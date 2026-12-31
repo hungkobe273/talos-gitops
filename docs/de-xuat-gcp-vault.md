@@ -2,6 +2,14 @@
 
 Soạn 25/12/2026. Trạng thái: **đề xuất**. Chưa đổi gì ở GCP. **Phần Vault đã làm xong 28/12/2026** (mục 3). Phần GCP chốt trong tuần 04/01/2027; số đo RAM và đĩa cập nhật 28/12 (mục 5).
 
+**Cập nhật 31/12/2026: nghiêng về rời GCP (hướng D).** Ngày 30/12 mentor cho biết công ty đã dựng một cụm Talos test mới, có thể bỏ phần GCP và chuyển sang đó.
+
+- **Tạm hoãn mua thanh RAM 16 GB** cho host2: nếu workload sang cụm mới thì không cần dồn pod của w3 về w1, w2 nữa.
+- **Chưa xoá gì trên GCP.** Còn chờ phạm vi, quyền, tài nguyên và những gì đã cài sẵn ở cụm mới.
+- Bảng app và thứ tự chuyển: [ke-hoach-chuyen-cum.md](ke-hoach-chuyen-cum.md).
+- **Phương án lùi:** tới 15/01 chưa có quyền vào cụm mới thì dump rồi bỏ ba database lab, để pod của w3 vừa hai worker (dư 177 MiB theo phép xếp thử 28/12, rất sát).
+- Dù theo hướng nào, **phải gỡ drop-in `35-gcs.conf` trên host2 trước khi GCS dừng** (hết trial 22/01), nếu không backup 16:45 lỗi và cụm không tự tắt.
+
 ## 1. Kết luận
 
 Đây là hai quyết định riêng, nên tách ra:
@@ -146,7 +154,7 @@ RAM không phải giới hạn duy nhất: Prometheus dồn về là ghi thêm l
 | Ngày | Việc | Xong khi |
 |---|---|---|
 | 25/12 | Viết và cài script tự mở khoá; thử chuyển seal ở namespace tạm, từ snapshot thật | **Xong** |
-| 04–06/01 | Chốt hướng GCP; hỏi chủ thẻ nếu muốn giữ; mua RAM cho host2 nếu rời | Có quyết định ghi vào nhật ký |
+| 04–06/01 | Lấy thông tin và quyền vào cụm Talos mới; chốt hướng GCP. Chưa mua RAM (31/12) | Có quyết định ghi vào nhật ký |
 | 28/12 | **Chuyển seal thật**, snapshot mới | **Xong**; bật lạnh 29/12 đạt |
 | 11–13/01 | Đổi token `ghcr-pull` (hạn 13/01). Hướng D: Velero sang B2, ký image bằng GitHub Actions | Một bản demo-app deploy được không cần Jenkins |
 | 14–15/01 | Hướng D: chuyển Prometheus và SQL Server khỏi w3, rồi tắt w3 thử trọn một ngày | Mọi app Healthy, không pod nào Pending |
@@ -154,17 +162,18 @@ RAM không phải giới hạn duy nhất: Prometheus dồn về là ghi thêm l
 | 22/01 | Hết trial | – |
 | 25/01 | Bật lạnh đầu tiên không có GCP | Cụm lên bình thường |
 
-**Ngày chặn: 15/01** cho hướng D: tới lúc đó chưa có RAM thêm thì bỏ ba database lab (dump trước), hoặc chọn B tạm một tháng.
+**Ngày chặn: 15/01** cho hướng D: tới lúc đó chưa có quyền vào cụm mới thì dump rồi bỏ ba database lab. Chọn B tạm một tháng chỉ khi có người trả tiền.
 
 ## 7. Khi nào đổi ý
 
 - **Chọn B** nếu còn cần trình diễn pipeline Jenkins đầy đủ hoặc w3 sau 22/01, và có người trả khoảng 42 USD/tháng.
-- **Chọn B tạm một tháng** nếu tới 15/01 chưa thêm được RAM mà vẫn muốn giữ database lab.
+- **Chọn B tạm một tháng** nếu tới 15/01 chưa vào được cụm mới mà vẫn muốn giữ database lab.
+- **Mua lại RAM cho host2** nếu cụm mới không nhận được phần này và cụm cũ phải chạy tiếp lâu dài.
 
 ## 8. Cần quyết
 
-1. Rời GCP (D) hay giữ bản cắt bớt (B)? Nếu B, ai trả tiền?
-2. Nếu rời: thêm RAM cho host2, hay bỏ database lab?
+1. Rời GCP (D) hay giữ bản cắt bớt (B)? Đang nghiêng về D (31/12). Nếu B, ai trả tiền?
+2. Cụm Talos mới: phạm vi, quyền, tài nguyên, phần đã cài sẵn ([ke-hoach-chuyen-cum.md](ke-hoach-chuyen-cum.md) mục 2).
 
 ## Nguồn
 
