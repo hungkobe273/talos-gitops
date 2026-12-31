@@ -55,7 +55,7 @@ Số liệu lấy từ [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md). Thứ Sáu 01
 **Chuyển sang tuần sau**
 - Lấy thông tin và quyền vào cụm Talos mới; chốt hướng Google Cloud (04–06/01). Tới 15/01 chưa có quyền thì dump rồi bỏ ba database lab.
 - 06/01: nâng Talos 1.14.9.
-- Sửa script resume để tự đưa Argo CD controller về w3 trước khi bật Grafana, khỏi dời tay mỗi sáng.
+- Kiểm bật lạnh với script resume mới: tự đưa Argo CD controller về w3 trước khi bật Grafana (viết và thử trên laptop 31/12).
 - 13/01/2027: đổi token `ghcr-pull`. 22/01/2027: hết trial Google Cloud.
 
 ## Tuần 21–25/12/2026
