@@ -1,0 +1,20 @@
+# The only file to fill in for the new cluster. CHANGE-ME in a host or in the secret store name is
+# rejected by the API server (upper case, checked 31/12); the other values would only fail later, so fill in all of them.
+# This repo is public: no company domain, IP or registry address here. If the real values are internal,
+# keep a copy of clusters/new-cluster in the internal Git server.
+# local-config: used by kustomize replacements only, never sent to the cluster.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-settings
+  annotations:
+    config.kubernetes.io/local-config: "true"
+data:
+  demoHost: CHANGE-ME
+  demoPreviewHost: CHANGE-ME
+  ingressClass: CHANGE-ME
+  clusterIssuer: CHANGE-ME
+  storageClass: CHANGE-ME
+  prometheusUrl: CHANGE-ME     # http://<service>.<namespace>.svc:9090, read by the error-rate analysis
+  secretStoreKind: ClusterSecretStore     # SecretStore if we only get namespaces
+  secretStoreName: CHANGE-ME

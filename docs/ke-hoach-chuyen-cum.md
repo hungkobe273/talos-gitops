@@ -93,7 +93,7 @@ App `root` và Argo CD không nằm trong 29 app. Argo CD của cụm mới có 
 ## 5. Thứ tự chuyển (khi có quyền)
 
 1. Đọc cụm mới, điền mục 2, chốt cột "Xử lý" của nhóm B.
-2. Dựng overlay và `Application` riêng; seal lại `ghcr-pull`.
+2. Điền `clusters/new-cluster/settings/settings.yaml`, tạo `Application` riêng; seal lại `ghcr-pull`.
 3. demo-app trước, vì không có dữ liệu. Xong khi truy cập được qua tên miền mới.
 4. Redis, rồi MySQL nạp từ dump. So số dòng và checksum với bản cũ như các lần diễn tập.
 5. SQL Server nếu đủ RAM.
@@ -103,7 +103,7 @@ App `root` và Argo CD không nằm trong 29 app. Argo CD của cụm mới có 
 
 | Việc | Lợi | Tốn |
 |---|---|---|
-| Tách demo-app, MySQL, Redis thành `base` và overlay theo cụm | Có quyền là chuyển được | Khoảng một buổi; phải giữ nguyên kết quả render của cụm cũ |
+| ~~Tách demo-app, MySQL, Redis theo cụm~~ **Xong 31/12**: [clusters/new-cluster](../clusters/new-cluster/README.md), điền một file `settings.yaml` là dùng được. Không di chuyển thư mục cũ vì Jenkins và Argo CD đang trỏ vào đó | Có quyền là chuyển được | – |
 | Ký image bằng GitHub Actions | Cần cho mọi hướng rời GCP | Vừa; đổi khoá ở Kyverno |
 | Đưa việc gắn nhãn MySQL primary vào trong cụm | MySQL hết phụ thuộc host2 | Vừa; phải diễn tập lại |
 

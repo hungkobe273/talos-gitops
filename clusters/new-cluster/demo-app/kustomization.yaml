@@ -1,0 +1,51 @@
+# demo-app on the new cluster. Base = the live directory of talos-kvm (Jenkins bumps newTag there), not a copy.
+# Still missing: ghcr-pull, sealed again with the new cluster's key (the old one cannot be decrypted there).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../settings
+  - ../../../apps/demo-app
+patches:
+  - target: {kind: SealedSecret, name: ghcr-pull}
+    patch: |
+      $patch: delete
+      apiVersion: bitnami.com/v1alpha1
+      kind: SealedSecret
+      metadata:
+        name: ghcr-pull
+        namespace: demo
+  # The ZAP job prefers w3 (GCP) and forces DNS over TCP because of the KubeSpan link.
+  - target: {kind: AnalysisTemplate, name: demo-app-zap-baseline}
+    patch: |
+      - {op: remove, path: /spec/metrics/0/provider/job/spec/template/spec/tolerations}
+      - {op: remove, path: /spec/metrics/0/provider/job/spec/template/spec/affinity}
+      - {op: remove, path: /spec/metrics/0/provider/job/spec/template/spec/dnsConfig}
+replacements:
+  - source: {kind: ConfigMap, name: cluster-settings, fieldPath: data.demoHost}
+    targets:
+      - select: {kind: Ingress, name: demo-app}
+        fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]
+  - source: {kind: ConfigMap, name: cluster-settings, fieldPath: data.demoPreviewHost}
+    targets:
+      - select: {kind: Ingress, name: demo-app-preview}
+        fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]
+  - source: {kind: ConfigMap, name: cluster-settings, fieldPath: data.ingressClass}
+    targets:
+      - select: {kind: Ingress}
+        fieldPaths: [spec.ingressClassName]
+  - source: {kind: ConfigMap, name: cluster-settings, fieldPath: data.clusterIssuer}
+    targets:
+      - select: {kind: Ingress}
+        fieldPaths: ["metadata.annotations.[cert-manager.io/cluster-issuer]"]
+  - source: {kind: ConfigMap, name: cluster-settings, fieldPath: data.prometheusUrl}
+    targets:
+      - select: {kind: AnalysisTemplate, name: demo-app-error-rate}
+        fieldPaths: [spec.metrics.0.provider.prometheus.address]
+  - source: {kind: ConfigMap, name: cluster-settings, fieldPath: data.secretStoreKind}
+    targets:
+      - select: {kind: ExternalSecret}
+        fieldPaths: [spec.secretStoreRef.kind]
+  - source: {kind: ConfigMap, name: cluster-settings, fieldPath: data.secretStoreName}
+    targets:
+      - select: {kind: ExternalSecret}
+        fieldPaths: [spec.secretStoreRef.name]

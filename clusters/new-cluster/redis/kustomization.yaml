@@ -1,0 +1,27 @@
+# Redis Sentinel on the new cluster. The third sentinel leaves the control plane (we may not be allowed there),
+# so the set needs three schedulable workers. With two workers, delete the patch below and ask for control-plane access.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../settings
+  - ../../../platform/redis
+patches:
+  - target: {kind: StatefulSet, name: sentinel-cp}
+    patch: |
+      - {op: remove, path: /spec/template/spec/nodeSelector}
+      - {op: remove, path: /spec/template/spec/tolerations}
+replacements:
+  - source: {kind: ConfigMap, name: cluster-settings, fieldPath: data.storageClass}
+    targets:
+      - select: {kind: StatefulSet, name: ^redis$}
+        fieldPaths: [spec.volumeClaimTemplates.0.spec.storageClassName]
+      - select: {kind: StatefulSet, name: ^sentinel$}
+        fieldPaths: [spec.volumeClaimTemplates.0.spec.storageClassName]
+  - source: {kind: ConfigMap, name: cluster-settings, fieldPath: data.secretStoreKind}
+    targets:
+      - select: {kind: ExternalSecret}
+        fieldPaths: [spec.secretStoreRef.kind]
+  - source: {kind: ConfigMap, name: cluster-settings, fieldPath: data.secretStoreName}
+    targets:
+      - select: {kind: ExternalSecret}
+        fieldPaths: [spec.secretStoreRef.name]

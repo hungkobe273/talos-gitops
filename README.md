@@ -31,6 +31,7 @@ talos-gitops/
 │   ├── mysql, redis, mssql (database lab, sync tay), redis-cluster (thử, không phải app)
 │   ├── keycloak, keycloak-db (chỉ dùng cho diễn tập khôi phục, không còn là app)
 │   └── vault, external-secrets, kyverno, cosign (khoá công khai ký image)
+├── clusters/new-cluster/  # lớp riêng cho cụm Talos mới (demo-app, mysql, redis), chưa áp ở đâu
 ├── apps/demo-app/    # Rollout blue-green, AnalysisTemplate (smoke, tỉ lệ lỗi, ZAP), ExternalSecret
 └── docs/
 ```
