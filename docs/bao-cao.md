@@ -12,7 +12,7 @@ Báo cáo tổng hợp toàn bộ việc đã làm từ 09/10 và các dịch v�
 - **29 ứng dụng** do Argo CD quản lý từ repo này (GitOps; cộng app `root` là 30, kiểm 31/12: tất cả Synced/Healthy). 13 giao diện web dưới tên miền `*.talos.internal`, đăng nhập chung qua Keycloak.
 - **CI/CD:** Jenkins trên Google Cloud quét bảo mật, build, ký image, rồi sửa tag trong repo. Argo CD triển khai blue-green có smoke test, phân tích tỉ lệ lỗi và quét ZAP.
 - **Bảo mật:**
-  - Kyverno chỉ cho chạy image có chữ ký của Jenkins; quét image đang chạy hằng ngày: 30/12 **0 image có CVE CRITICAL** ngoài danh sách bỏ qua có hạn (mục 5);
+  - Kyverno chỉ cho chạy image có chữ ký của Jenkins; quét image đang chạy hằng ngày: 31/12 **0 image có CVE CRITICAL** ngoài danh sách bỏ qua có hạn (mục 5);
   - secret ở Vault (seal Shamir, host2 tự mở khoá) và Sealed Secrets, không có secret dạng rõ trong Git.
 - **Vận hành:**
   - bật/tắt cụm theo giờ làm bằng script có kiểm tra;
@@ -37,6 +37,7 @@ Số liệu lấy từ [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md). Thứ Sáu 01
 **Vận hành**
 - host2 tự tắt sau khi cụm tắt: đạt cả ba tối 28, 29, 30/12, có backup trước khi tắt.
 - Đăng nhập captive portal cho host2 từ laptop, không cần màn hình của host2 (29/12). 30/12 gộp thành một script `tools/portal-login.ps1`; 31/12 chạy đạt lần đầu khi portal đang chặn thật, khoảng 23 giây. Chưa thử bật host2 khi rút màn hình.
+- image-scan: cả bốn ngày 28–31/12 đều 0 image có CVE CRITICAL ngoài danh sách bỏ qua có hạn.
 
 **Kế hoạch**
 - Talos: chưa lên 1.15.0 vì có lỗi đang mở với đúng tổ hợp iscsi-tools và Longhorn của cụm. Đề xuất nâng 1.14.9 ngày 06/01 ([ke-hoach-talos-1.15.md](ke-hoach-talos-1.15.md)).
@@ -200,7 +201,7 @@ push code (talos-demo-app)
 **Chuỗi cung ứng**
 - Kyverno chỉ nhận image ký bằng khoá Jenkins; 2 bản, có PDB.
 - ZAP baseline quét bản preview trước khi chuyển traffic.
-- Quét image đang chạy hằng ngày: 25/12 09:56 57 image, **0 CVE CRITICAL** ngoài 3 mục bỏ qua có hạn, mỗi mục có lý do trong `platform/image-scan/image-scan.yaml`:
+- Quét image đang chạy hằng ngày: 31/12 56 image, **0 CVE CRITICAL** ngoài 3 mục bỏ qua có hạn, mỗi mục có lý do trong `platform/image-scan/image-scan.yaml`:
   - grpc-gateway (CVE-2026-37236): hết từ 23/12, đã nâng coredns 1.15.0 và kube-state-metrics 2.21.0;
   - samba trong image Longhorn (1.13.1 vẫn còn): tới 31/01/2027;
   - certifi, Go stdlib trong image MySQL: tới 31/01/2027;
