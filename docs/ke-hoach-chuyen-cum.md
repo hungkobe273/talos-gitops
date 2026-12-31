@@ -105,7 +105,7 @@ App `root` và Argo CD không nằm trong 29 app. Argo CD của cụm mới có 
 |---|---|---|
 | ~~Tách demo-app, MySQL, Redis theo cụm~~ **Xong 31/12**: [clusters/new-cluster](../clusters/new-cluster/README.md), điền một file `settings.yaml` là dùng được. Không di chuyển thư mục cũ vì Jenkins và Argo CD đang trỏ vào đó | Có quyền là chuyển được | – |
 | Ký image bằng GitHub Actions | Cần cho mọi hướng rời GCP | Vừa; đổi khoá ở Kyverno |
-| Diễn tập `platform/mysql-labeler` trên cụm hiện tại (đã viết và thử trên laptop 31/12) | MySQL ở cụm mới không cần host2 | Khoảng 15 phút, ghi MySQL lab gián đoạn khoảng 40 giây |
+| `platform/mysql-labeler`: **xong 31/12**, diễn tập trên cụm hiện tại đạt, ghi gián đoạn 36,6 giây | MySQL ở cụm mới không cần host2 | – |
 
 ## 7. Mốc
 
